@@ -2,6 +2,7 @@ package com.ecosystem.continuity
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,6 +14,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +41,7 @@ class MainActivity : ComponentActivity() {
     fun ContinuitySetupScreen() {
         val status by ConnectionForegroundService.connectionStatus.collectAsState()
         val lastMessage by ConnectionForegroundService.lastReceivedMessage.collectAsState()
+        val notifications by ConnectionForegroundService.receivedNotifications.collectAsState()
 
         val permissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -47,18 +51,18 @@ class MainActivity : ComponentActivity() {
         }
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = "Continuity Bridge", style = MaterialTheme.typography.headlineMedium)
+            Text(text = "Continuity Bridge • Етап 2", style = MaterialTheme.typography.headlineSmall)
             Text(text = "Пристрій: ${Build.MANUFACTURER} ${Build.MODEL}")
             
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Text(text = "Статус: $status", style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = "Останній сигнал: $lastMessage")
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = "Останній пакет: $lastMessage", style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -81,37 +85,86 @@ class MainActivity : ComponentActivity() {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("1. Надати дозволи та запустити міст")
+                Text("1. Дозволи та запуск мосту")
             }
 
-            OutlinedButton(
-                onClick = {
-                    val pm = getSystemService(PowerManager::class.java)
-                    if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = Uri.parse("package:$packageName")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val pm = getSystemService(PowerManager::class.java)
+                        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:$packageName")
+                            }
+                            startActivity(intent)
                         }
-                        startActivity(intent)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("2. Зняти обмеження батареї (Обхід сну)")
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("2. Батарея")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("3. Доступ до пушів")
+                }
             }
 
-            Button(
-                onClick = {
-                    ConnectionForegroundService.sendPacket(
-                        EcosystemPacket(
-                            type = "PING",
-                            senderDevice = Build.MODEL,
-                            body = "Привіт! Екосистема працює миттєво!"
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        ConnectionForegroundService.sendPacket(
+                            EcosystemPacket(
+                                type = "PING",
+                                senderDevice = Build.MODEL,
+                                body = "Тестовий сигнал працює!"
+                            )
                         )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Тест Ping")
+                }
+
+                Button(
+                    onClick = {
+                        val clipboard = getSystemService(ClipboardManager::class.java)
+                        val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                        if (text.isNotBlank()) {
+                            ConnectionForegroundService.sendPacket(
+                                EcosystemPacket(
+                                    type = "CLIPBOARD",
+                                    senderDevice = Build.MODEL,
+                                    body = text
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Надіслати буфер")
+                }
+            }
+
+            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            Text(text = "Сповіщення з іншого пристрою:", style = MaterialTheme.typography.titleSmall)
+
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("3. Надіслати тестовий сигнал (Ping)")
+                items(notifications) { notif ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(text = "[${notif.senderDevice}] ${notif.title}", style = MaterialTheme.typography.labelLarge)
+                            Text(text = notif.body, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
             }
         }
     }

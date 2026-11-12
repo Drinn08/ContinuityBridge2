@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -15,15 +17,19 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.charset.StandardCharsets
+import kotlin.random.Random
 
 class ConnectionForegroundService : Service() {
 
     companion object {
         private const val SERVICE_ID = "com.ecosystem.continuity.P2P_BRIDGE"
         private const val CHANNEL_ID = "continuity_channel"
+        private const val MIRROR_CHANNEL_ID = "continuity_mirror_channel"
         
         val connectionStatus = MutableStateFlow("Відключено")
         val lastReceivedMessage = MutableStateFlow("Немає вхідних пакетів")
+        val receivedNotifications = MutableStateFlow<List<EcosystemPacket>>(emptyList())
+        
         private var instance: ConnectionForegroundService? = null
 
         fun sendPacket(packet: EcosystemPacket) {
@@ -39,7 +45,7 @@ class ConnectionForegroundService : Service() {
         super.onCreate()
         instance = this
         connectionsClient = Nearby.getConnectionsClient(this)
-        createNotificationChannel()
+        createNotificationChannels()
 
         val notification = buildNotification("Пошук пристрою екосистеми...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -109,10 +115,32 @@ class ConnectionForegroundService : Service() {
             runCatching {
                 val packet = Json.decodeFromString<EcosystemPacket>(jsonStr)
                 lastReceivedMessage.value = "[${packet.type}] від ${packet.senderDevice}: ${packet.body}"
+
+                when (packet.type) {
+                    "NOTIFICATION" -> {
+                        receivedNotifications.value = listOf(packet) + receivedNotifications.value.take(19)
+                        showMirroredNotification(packet)
+                    }
+                    "CLIPBOARD" -> {
+                        val clipboard = getSystemService(ClipboardManager::class.java)
+                        val clip = ClipData.newPlainText("Continuity Clipboard", packet.body)
+                        clipboard.setPrimaryClip(clip)
+                    }
+                }
             }
         }
 
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) {}
+    }
+
+    private fun showMirroredNotification(packet: EcosystemPacket) {
+        val notification = Notification.Builder(this, MIRROR_CHANNEL_ID)
+            .setContentTitle("[${packet.senderDevice}] ${packet.title}")
+            .setContentText(packet.body)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(Random.nextInt(100, 99999), notification)
     }
 
     private fun sendInternal(packet: EcosystemPacket) {
@@ -122,11 +150,17 @@ class ConnectionForegroundService : Service() {
         connectionsClient.sendPayload(targetId, payload)
     }
 
-    private fun createNotificationChannel() {
-        val channel = NotificationChannel(
+    private fun createNotificationChannels() {
+        val manager = getSystemService(NotificationManager::class.java)
+        
+        val bgChannel = NotificationChannel(
             CHANNEL_ID, "Continuity Background Link", NotificationManager.IMPORTANCE_LOW
         )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val mirrorChannel = NotificationChannel(
+            MIRROR_CHANNEL_ID, "Сповіщення з іншого пристрою", NotificationManager.IMPORTANCE_HIGH
+        )
+        manager.createNotificationChannel(bgChannel)
+        manager.createNotificationChannel(mirrorChannel)
     }
 
     private fun buildNotification(text: String): Notification {
