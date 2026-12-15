@@ -43,6 +43,32 @@ class MainActivity : ComponentActivity() {
         val lastMessage by ConnectionForegroundService.lastReceivedMessage.collectAsState()
         val notifications by ConnectionForegroundService.receivedNotifications.collectAsState()
 
+        val pairing by ConnectionForegroundService.pairingRequest.collectAsState()
+        val isRunning by ConnectionForegroundService.isRunning.collectAsState()
+
+        pairing?.let { request ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("З'єднати з ${request.deviceName}?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = request.code, style = MaterialTheme.typography.displayMedium)
+                        Text("Підтверджуйте, лише якщо на іншому пристрої такий самий код.")
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { ConnectionForegroundService.confirmPairing() }) {
+                        Text("Код збігається")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { ConnectionForegroundService.rejectPairing() }) {
+                        Text("Відхилити")
+                    }
+                }
+            )
+        }
+
         val permissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
         ) {
@@ -147,6 +173,24 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Надіслати буфер")
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { ConnectionForegroundService.startPairing() },
+                    enabled = isRunning,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Додати пристрій")
+                }
+
+                OutlinedButton(
+                    onClick = { ConnectionForegroundService.forgetDevices() },
+                    enabled = isRunning,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Забути пристрої")
                 }
             }
 
