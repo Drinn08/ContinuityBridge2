@@ -23,7 +23,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Prepare signing key
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/continuity.p12"
+            echo "SIGNING_KEYSTORE=$RUNNER_TEMP/continuity.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Signing secrets are not set, using a temporary key"
+          fi
+
       - name: Test and build APK
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: gradle testDebugUnitTest assembleDebug
 
       - name: Upload APK

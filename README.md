@@ -47,6 +47,8 @@ GitHub Actions збирає APK і програму для Windows після к
 
 Програму для Windows можна зібрати й локально, без додаткових інструментів: `powershell -ExecutionPolicy Bypass -File windows\build.ps1`.
 
+Щоб нові версії APK встановлювалися поверх старих, у секретах репозиторію мають бути `SIGNING_KEYSTORE_BASE64` (файл ключа PKCS12 у Base64, псевдонім `continuity`) і `SIGNING_PASSWORD`. Без них APK підписується тимчасовим ключем.
+
 ## Структура коду
 
 Застосунок у `app/src/main/java/com/ecosystem/continuity`:

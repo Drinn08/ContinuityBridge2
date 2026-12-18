@@ -16,6 +16,18 @@ android {
         versionName = "1.1"
     }
 
+    // Постійний ключ дає оновлювати застосунок без видалення. Без нього діє тимчасовий ключ.
+    val signingKeystore = System.getenv("SIGNING_KEYSTORE")
+    if (!signingKeystore.isNullOrEmpty()) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(signingKeystore)
+            storeType = "PKCS12"
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "continuity"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
