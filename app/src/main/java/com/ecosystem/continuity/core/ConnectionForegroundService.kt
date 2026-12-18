@@ -12,6 +12,7 @@ import android.os.IBinder
 class ConnectionForegroundService : Service() {
     private companion object {
         const val MAX_NOTIFICATIONS = 20
+        const val NOTIFICATION_ID = 1
     }
 
     private lateinit var notifications: BridgeNotifications
@@ -19,16 +20,16 @@ class ConnectionForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        notifications = BridgeNotifications(this)
+        notifications = BridgeNotifications(this, NOTIFICATION_ID, "Continuity Bridge")
 
         val notification = notifications.buildStatus("Пошук пристрою екосистеми...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
-                BridgeNotifications.STATUS_ID, notification,
+                NOTIFICATION_ID, notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
             )
         } else {
-            startForeground(BridgeNotifications.STATUS_ID, notification)
+            startForeground(NOTIFICATION_ID, notification)
         }
 
         connection = BridgeConnection(this, notifications::showStatus, ::handlePacket)

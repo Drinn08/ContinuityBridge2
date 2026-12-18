@@ -1,8 +1,26 @@
 # Continuity Bridge
 
-Застосунок, що з'єднує два Android-пристрої напряму, без сервера: через Bluetooth і Wi-Fi (Google Nearby Connections).
+Власна екосистема без стороннього сервера: телефон з комп'ютером на Windows і телефон з іншим Android-пристроєм.
 
-## Можливості
+## Телефон і комп'ютер
+
+- файли в обидва боки: на комп'ютері й телефоні вони з'являються в `Завантаження/Continuity Bridge`;
+- буфер обміну в обидва боки кнопкою;
+- блокування комп'ютера з телефону.
+
+Як з'єднати:
+
+1. Запустіть `ContinuityBridge.exe`. Коли Windows запитає про доступ до мережі, дозвольте його для приватних мереж.
+2. Натисніть «Додати телефон» і введіть показану адресу в застосунку, вкладка «Комп'ютер».
+3. Звірте код і підтвердьте його на обох.
+
+Удома пристрої мають бути в одній мережі Wi-Fi. Для доступу звідусіль установіть на обидва [Tailscale](https://tailscale.com) і увійдіть в один акаунт: телефон сам запам'ятає нову адресу після наступного з'єднання вдома.
+
+З'єднання зашифроване (TLS), телефон перевіряє сертифікат комп'ютера, а комп'ютер — секретний токен телефону. Порт: TCP 47821.
+
+## Два Android-пристрої
+
+З'єднуються напряму через Bluetooth і Wi-Fi (Google Nearby Connections).
 
 - копії сповіщень з одного пристрою на іншому;
 - надсилання буфера обміну кнопкою;
@@ -11,7 +29,7 @@
 
 Потрібен Android 10 або новіший із сервісами Google Play на обох пристроях.
 
-## Як користуватися
+Як з'єднати (вкладка «Телефон»):
 
 1. Установіть однакову версію на обидва пристрої, увімкніть Bluetooth, Wi-Fi і геолокацію.
 2. Натисніть «1. Дозволи та запуск мосту» на обох.
@@ -22,17 +40,22 @@
 
 ## Збірка
 
-GitHub Actions збирає APK після кожного push у `main` або вручну: **Actions → Build Continuity APK → Run workflow**. Готовий файл лежить у розділі **Artifacts**.
+GitHub Actions збирає APK і програму для Windows після кожного push у `main` або вручну: **Actions → Build Continuity APK → Run workflow**. Готові файли лежать у розділі **Artifacts**.
+
+Програму для Windows можна зібрати й локально, без додаткових інструментів: `powershell -ExecutionPolicy Bypass -File windows\build.ps1`.
 
 ## Структура коду
 
-Усе в `app/src/main/java/com/ecosystem/continuity`:
+Застосунок у `app/src/main/java/com/ecosystem/continuity`:
 
 | Файл | Що робить |
 | --- | --- |
 | `MainActivity.kt` | точка входу |
 | `ui/MainScreen.kt` | екран застосунку |
 | `ui/SystemActions.kt` | дозволи, налаштування системи, буфер обміну |
+| `ui/PcScreen.kt` | вкладка «Комп'ютер» |
+| `pc/PcConnection.kt` | з'єднання з комп'ютером, файли, буфер |
+| `pc/PcProtocol.kt`, `pc/PcTransport.kt` | формат повідомлень і шифрування |
 | `core/Bridge.kt` | спільний стан і команди для екрана та служб |
 | `core/BridgeConnection.kt` | пошук, з'єднання, перевірка пристрою |
 | `core/ConnectionForegroundService.kt` | робота у фоні, обробка отриманих пакетів |
@@ -42,3 +65,5 @@ GitHub Actions збирає APK після кожного push у `main` або 
 | `services/EcosystemNotificationService.kt` | перехоплення сповіщень |
 
 Щоб додати новий тип даних: додайте його в `PacketType`, надсилайте через `Bridge.send` і обробіть у `ConnectionForegroundService.handlePacket`.
+
+Програма для Windows у `windows/app`: `MainForm.cs` — вікно, `PcServer.cs` і `PhoneSession.cs` — з'єднання, `Wire.cs` — формат повідомлень, `DeviceStore.cs` — довірені телефони. Формат у `Wire.cs` і `PcProtocol.kt` має збігатися.

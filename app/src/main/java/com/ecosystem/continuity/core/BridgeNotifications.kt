@@ -7,11 +7,14 @@ import android.content.Context
 import kotlin.random.Random
 
 /** Сповіщення застосунку: постійне зі станом мосту та копії з іншого пристрою. */
-class BridgeNotifications(private val context: Context) {
-    companion object {
-        const val STATUS_ID = 1
-        private const val STATUS_CHANNEL = "continuity_channel"
-        private const val MIRROR_CHANNEL = "continuity_mirror_channel"
+class BridgeNotifications(
+    private val context: Context,
+    private val statusId: Int,
+    private val title: String
+) {
+    private companion object {
+        const val STATUS_CHANNEL = "continuity_channel"
+        const val MIRROR_CHANNEL = "continuity_mirror_channel"
     }
 
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -31,13 +34,13 @@ class BridgeNotifications(private val context: Context) {
 
     fun buildStatus(text: String): Notification =
         Notification.Builder(context, STATUS_CHANNEL)
-            .setContentTitle("Continuity Bridge")
+            .setContentTitle(title)
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)
             .build()
 
-    fun showStatus(text: String) = manager.notify(STATUS_ID, buildStatus(text))
+    fun showStatus(text: String) = manager.notify(statusId, buildStatus(text))
 
     fun showMirrored(packet: EcosystemPacket) {
         val notification = Notification.Builder(context, MIRROR_CHANNEL)

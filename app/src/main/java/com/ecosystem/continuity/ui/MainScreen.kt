@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,20 @@ import com.ecosystem.continuity.core.PairingRequest
 
 @Composable
 fun MainScreen() {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            listOf("Комп'ютер", "Телефон").forEachIndexed { index, title ->
+                Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })
+            }
+        }
+        if (tab == 0) PcScreen() else PhoneScreen()
+    }
+}
+
+/** Зв'язок з іншим телефоном чи планшетом. */
+@Composable
+private fun PhoneScreen() {
     val status by Bridge.status.collectAsState()
     val isRunning by Bridge.isRunning.collectAsState()
     val lastMessage by Bridge.lastMessage.collectAsState()
@@ -32,7 +47,6 @@ fun MainScreen() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "Continuity Bridge", style = MaterialTheme.typography.headlineSmall)
         Text(text = "Пристрій: ${Build.MANUFACTURER} ${Build.MODEL}")
 
         StatusCard(status, lastMessage)

@@ -1,0 +1,123 @@
+package com.ecosystem.continuity.pc
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.DataInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
+/** Типи повідомлень. Мають збігатися з MessageType у програмі для Windows (windows/app/Wire.cs). */
+object PcMessageType {
+    const val PAIR_START = "PAIR_START"
+    const val PAIR_NONCE = "PAIR_NONCE"
+    const val PAIR_REVEAL = "PAIR_REVEAL"
+    const val PAIR_CONFIRM = "PAIR_CONFIRM"
+    const val PAIRED = "PAIRED"
+    const val AUTH = "AUTH"
+    const val READY = "READY"
+    const val DENIED = "DENIED"
+    const val PING = "PING"
+    const val CLIPBOARD = "CLIPBOARD"
+    const val LOCK = "LOCK"
+    const val FILE_START = "FILE_START"
+    const val FILE_END = "FILE_END"
+    const val FILE_CANCEL = "FILE_CANCEL"
+    const val FILE_DONE = "FILE_DONE"
+    const val FILE_FAILED = "FILE_FAILED"
+}
+
+/** Повідомлення JSON. Назви полів є частиною протоколу. */
+@Serializable
+data class PcMessage(
+    val type: String,
+    val deviceId: String = "",
+    val name: String = "",
+    val text: String = "",
+    val fileId: Int = 0,
+    val size: Long = 0,
+    val items: List<String> = emptyList()
+)
+
+sealed interface PcFrame
+class MessageFrame(val message: PcMessage) : PcFrame
+class ChunkFrame(val fileId: Int, val data: ByteArray) : PcFrame
+
+/**
+ * Кадри поверх потоку: 4 байти довжини (big-endian), байт виду, вміст.
+ * Читає один потік виконання; записувати можна з кількох.
+ */
+class PcChannel(input: InputStream, private val output: OutputStream) {
+    companion object {
+        const val CHUNK_SIZE = 64 * 1024
+        private const val MAX_FRAME = 1024 * 1024
+        private const val KIND_MESSAGE: Byte = 1
+        private const val KIND_CHUNK: Byte = 2
+        private val json = Json { ignoreUnknownKeys = true }
+    }
+
+    private val input = DataInputStream(input)
+
+    fun write(message: PcMessage) {
+        val bytes = json.encodeToString(message).toByteArray(Charsets.UTF_8)
+        if (bytes.size + 1 > MAX_FRAME) throw MessageTooLargeException()
+        writeFrame(ByteBuffer.allocate(5 + bytes.size).putInt(1 + bytes.size).put(KIND_MESSAGE).put(bytes))
+    }
+
+    fun writeChunk(fileId: Int, data: ByteArray, count: Int) {
+        writeFrame(
+            ByteBuffer.allocate(9 + count).putInt(5 + count).put(KIND_CHUNK).putInt(fileId).put(data, 0, count)
+        )
+    }
+
+    @Synchronized
+    private fun writeFrame(frame: ByteBuffer) {
+        output.write(frame.array())
+        output.flush()
+    }
+
+    fun read(): PcFrame {
+        val length = input.readInt()
+        if (length !in 1..MAX_FRAME) throw IOException("Bad frame length")
+        val body = ByteArray(length).also(input::readFully)
+        return when {
+            body[0] == KIND_MESSAGE -> MessageFrame(parse(String(body, 1, length - 1, Charsets.UTF_8)))
+            body[0] == KIND_CHUNK && length >= 5 ->
+                ChunkFrame(ByteBuffer.wrap(body, 1, 4).int, body.copyOfRange(5, length))
+            else -> throw IOException("Unknown frame")
+        }
+    }
+
+    fun readMessage(): PcMessage =
+        (read() as? MessageFrame)?.message ?: throw IOException("Expected a message")
+
+    private fun parse(text: String): PcMessage =
+        try {
+            json.decodeFromString(text)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Bad message", e)
+        }
+}
+
+class MessageTooLargeException : IOException("Message is too large")
+
+/**
+ * Код підтвердження. Спершу надсилаємо хеш свого випадкового числа, і лише отримавши
+ * число комп'ютера, розкриваємо своє. Тому той, хто втрутився в з'єднання, не може
+ * підібрати числа так, щоб коди на обох екранах збіглися.
+ */
+object PcPairing {
+    fun hash(vararg parts: ByteArray): ByteArray =
+        MessageDigest.getInstance("SHA-256").apply { parts.forEach(::update) }.digest()
+
+    fun code(certificateHash: ByteArray, phoneNonce: ByteArray, pcNonce: ByteArray): String {
+        val hash = hash("continuity-code".toByteArray(), certificateHash, phoneNonce, pcNonce)
+        val number = (ByteBuffer.wrap(hash).int.toLong() and 0xFFFFFFFFL) % 1_000_000
+        val digits = number.toString().padStart(6, '0')
+        return "${digits.take(3)} ${digits.drop(3)}"
+    }
+}
