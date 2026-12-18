@@ -1,0 +1,51 @@
+package com.ecosystem.continuity.core
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import kotlin.random.Random
+
+/** Сповіщення застосунку: постійне зі станом мосту та копії з іншого пристрою. */
+class BridgeNotifications(private val context: Context) {
+    companion object {
+        const val STATUS_ID = 1
+        private const val STATUS_CHANNEL = "continuity_channel"
+        private const val MIRROR_CHANNEL = "continuity_mirror_channel"
+    }
+
+    private val manager = context.getSystemService(NotificationManager::class.java)
+
+    init {
+        manager.createNotificationChannel(
+            NotificationChannel(
+                STATUS_CHANNEL, "Continuity Background Link", NotificationManager.IMPORTANCE_LOW
+            )
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                MIRROR_CHANNEL, "Сповіщення з іншого пристрою", NotificationManager.IMPORTANCE_HIGH
+            )
+        )
+    }
+
+    fun buildStatus(text: String): Notification =
+        Notification.Builder(context, STATUS_CHANNEL)
+            .setContentTitle("Continuity Bridge")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setOngoing(true)
+            .build()
+
+    fun showStatus(text: String) = manager.notify(STATUS_ID, buildStatus(text))
+
+    fun showMirrored(packet: EcosystemPacket) {
+        val notification = Notification.Builder(context, MIRROR_CHANNEL)
+            .setContentTitle("[${packet.senderDevice}] ${packet.title}")
+            .setContentText(packet.body)
+            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(Random.nextInt(100, 99999), notification)
+    }
+}

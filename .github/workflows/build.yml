@@ -2,7 +2,7 @@ name: Build Continuity APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -31,4 +31,3 @@ jobs:
         with:
           name: ContinuityBridge-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-          

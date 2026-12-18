@@ -43,7 +43,7 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- Служба перехоплення сповіщень для Етапу 2 -->
+        <!-- Служба перехоплення сповіщень -->
         <service
             android:name=".services.EcosystemNotificationService"
             android:exported="true"
