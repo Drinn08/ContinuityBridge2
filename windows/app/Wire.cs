@@ -22,11 +22,24 @@ namespace ContinuityBridge
         public const string Ping = "PING";
         public const string Clipboard = "CLIPBOARD";
         public const string Lock = "LOCK";
+        public const string Notification = "NOTIFICATION";
+        public const string Call = "CALL";
+        public const string CallAnswer = "CALL_ANSWER";
+        public const string CallReject = "CALL_REJECT";
+        public const string CallSilence = "CALL_SILENCE";
         public const string FileStart = "FILE_START";
         public const string FileEnd = "FILE_END";
         public const string FileCancel = "FILE_CANCEL";
         public const string FileDone = "FILE_DONE";
         public const string FileFailed = "FILE_FAILED";
+    }
+
+    /// <summary>Стани дзвінка. Мають збігатися з PcCallState у застосунку для Android.</summary>
+    public static class CallState
+    {
+        public const string Ringing = "RINGING";
+        public const string Active = "ACTIVE";
+        public const string Ended = "ENDED";
     }
 
     /// <summary>Повідомлення JSON. Назви полів є частиною протоколу.</summary>

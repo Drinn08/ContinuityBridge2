@@ -94,6 +94,7 @@ namespace ContinuityBridge
         internal void SessionClosed(PhoneSession session)
         {
             lock (sessions) sessions.Remove(session);
+            Host.CallChanged(session, CallState.Ended, "");
             Host.PhonesChanged();
         }
 

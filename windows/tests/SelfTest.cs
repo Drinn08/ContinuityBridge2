@@ -14,7 +14,7 @@ internal static class SelfTest
 {
     private class FakeHost : IBridgeHost
     {
-        public string Folder, Code, Text;
+        public string Folder, Code, Text, Notification, Call;
         public volatile bool Allowed, Accept = true;
         public int Locks;
         public string DownloadFolder { get { return Folder; } }
@@ -24,6 +24,8 @@ internal static class SelfTest
         public void ClipboardReceived(string text) { Text = text; }
         public void LockRequested() { Interlocked.Increment(ref Locks); }
         public void TransferChanged(string text) { }
+        public void NotificationReceived(string title, string text) { Notification = title + "|" + text; }
+        public void CallChanged(PhoneSession phone, string state, string caller) { Call = state + "|" + caller; }
     }
 
     private static PcServer server;
@@ -144,6 +146,13 @@ internal static class SelfTest
         phone.Write(new Message(MessageType.Lock));
         Check(WaitFor(() => host.Locks == 1), "команда блокування");
 
+        phone.Write(new Message(MessageType.Notification) { name = "Telegram • Оля", text = "Привіт" });
+        Check(WaitFor(() => host.Notification == "Telegram • Оля|Привіт"), "сповіщення з телефону");
+        phone.Write(new Message(MessageType.Call) { name = "Мама", text = CallState.Ringing });
+        Check(WaitFor(() => host.Call == "RINGING|Мама"), "вхідний дзвінок");
+        server.ReadySessions[0].SendCommand(MessageType.CallAnswer);
+        Check(phone.Read().Message.type == MessageType.CallAnswer, "команда відповісти доходить до телефону");
+
         byte[] data = Pairing.Random(3 * 1024 * 1024 + 123);
         Check(Upload(phone, 1, "фото.jpg", data, data.Length).type == MessageType.FileDone &&
             File.ReadAllBytes(Path.Combine(host.Folder, "фото.jpg")).SequenceEqual(data), "файл з телефону");
@@ -176,6 +185,7 @@ internal static class SelfTest
 
         server.Store.Clear();
         server.DisconnectAll();
+        Check(WaitFor(() => host.Call == "ENDED|"), "обрив зв'язку ховає вікно дзвінка");
         phone = Connect();
         phone.Write(new Message(MessageType.Auth) { deviceId = "phone", text = paired.text });
         Check(phone.Read().Message.type == MessageType.Denied, "забутий телефон більше не підключиться");

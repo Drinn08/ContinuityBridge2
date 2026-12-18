@@ -50,6 +50,7 @@ object PcBridge {
     fun sendClipboard(text: String) { connection?.sendClipboard(text) }
     fun sendFiles(uris: List<Uri>) { connection?.sendFiles(uris) }
     fun lockPc() { connection?.lockPc() }
+    fun sendNotification(title: String, text: String) { connection?.sendNotification(title, text) }
 
     internal fun attach(newConnection: PcConnection) {
         connection = newConnection

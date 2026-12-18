@@ -6,7 +6,10 @@
 
 - файли в обидва боки: на комп'ютері й телефоні вони з'являються в `Завантаження/Continuity Bridge`;
 - буфер обміну в обидва боки кнопкою;
-- блокування комп'ютера з телефону.
+- блокування комп'ютера з телефону;
+- сповіщення телефону на комп'ютері;
+- вікно вхідного дзвінка на комп'ютері: відповісти, відхилити, вимкнути звук. Сама розмова йде через телефон;
+- автозапуск разом із Windows, вимикається у вікні програми.
 
 Як з'єднати:
 
@@ -55,6 +58,7 @@ GitHub Actions збирає APK і програму для Windows після к
 | `ui/SystemActions.kt` | дозволи, налаштування системи, буфер обміну |
 | `ui/PcScreen.kt` | вкладка «Комп'ютер» |
 | `pc/PcConnection.kt` | з'єднання з комп'ютером, файли, буфер |
+| `pc/CallMonitor.kt` | вхідні дзвінки |
 | `pc/PcProtocol.kt`, `pc/PcTransport.kt` | формат повідомлень і шифрування |
 | `core/Bridge.kt` | спільний стан і команди для екрана та служб |
 | `core/BridgeConnection.kt` | пошук, з'єднання, перевірка пристрою |
@@ -66,4 +70,4 @@ GitHub Actions збирає APK і програму для Windows після к
 
 Щоб додати новий тип даних: додайте його в `PacketType`, надсилайте через `Bridge.send` і обробіть у `ConnectionForegroundService.handlePacket`.
 
-Програма для Windows у `windows/app`: `MainForm.cs` — вікно, `PcServer.cs` і `PhoneSession.cs` — з'єднання, `Wire.cs` — формат повідомлень, `DeviceStore.cs` — довірені телефони. Формат у `Wire.cs` і `PcProtocol.kt` має збігатися.
+Програма для Windows у `windows/app`: `MainForm.cs` — вікно, `CallForm.cs` — дзвінок, `Autostart.cs` — автозапуск, `PcServer.cs` і `PhoneSession.cs` — з'єднання, `Wire.cs` — формат повідомлень, `DeviceStore.cs` — довірені телефони. Формат у `Wire.cs` і `PcProtocol.kt` має збігатися.

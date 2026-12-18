@@ -16,6 +16,7 @@ namespace ContinuityBridge
     public class MainForm : Form, IBridgeHost
     {
         private const int PairingMinutes = 2;
+        private const int MaxNotifications = 30;
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool LockWorkStation();
@@ -26,24 +27,33 @@ namespace ContinuityBridge
         private readonly Button addPhone = NewButton("Додати телефон");
         private readonly Button sendFiles = NewButton("Надіслати файли на телефон");
         private readonly Button sendClipboard = NewButton("Надіслати буфер на телефон");
+        private readonly CheckBox autostart = new CheckBox
+            { Text = "Запускати разом із Windows", AutoSize = true, Margin = new Padding(5, 8, 3, 8) };
+        private readonly ListBox notifications = new ListBox
+            { Width = 380, Height = 130, HorizontalScrollbar = true, IntegralHeight = false };
+        private readonly CallForm callForm = new CallForm();
         private readonly NotifyIcon tray = new NotifyIcon();
         private readonly Timer pairingTimer = new Timer();
         private PcServer server;
+        private PhoneSession callingPhone;
+        private bool startHidden;
+        private bool started;
         private bool exiting;
         private volatile bool pairingAllowed;
 
         public string DownloadFolder { get; private set; }
         public bool PairingAllowed { get { return pairingAllowed; } }
 
-        public MainForm()
+        public MainForm(bool startHidden)
         {
+            this.startHidden = startHidden;
             DownloadFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Continuity Bridge");
 
             Text = "Continuity Bridge";
             Icon = SystemIcons.Application;
             Font = new Font("Segoe UI", 9);
-            ClientSize = new Size(420, 400);
+            ClientSize = new Size(420, 590);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -57,7 +67,7 @@ namespace ContinuityBridge
                 Padding = new Padding(16), AutoScroll = true
             };
             layout.Controls.AddRange(new Control[]
-                { status, address, addPhone, sendFiles, sendClipboard, openFolder, forget, transfer });
+                { status, address, addPhone, sendFiles, sendClipboard, openFolder, forget, autostart, transfer, notifications });
             Controls.Add(layout);
 
             addPhone.Click += delegate { StartPairing(); };
@@ -69,6 +79,7 @@ namespace ContinuityBridge
                 Process.Start(DownloadFolder);
             };
             forget.Click += delegate { ForgetPhones(); };
+            callForm.Command += SendCallCommand;
             DragEnter += (sender, e) =>
             {
                 if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy;
@@ -87,15 +98,36 @@ namespace ContinuityBridge
             tray.Visible = true;
         }
 
+        protected override void SetVisibleCore(bool value)
+        {
+            // Автозапуск: працюємо без вікна, але воно потрібне для повідомлень з інших потоків
+            if (startHidden)
+            {
+                startHidden = false;
+                value = false;
+                CreateHandle();
+                StartBridge();
+            }
+            base.SetVisibleCore(value);
+        }
+
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            StartBridge();
+        }
+
+        private void StartBridge()
+        {
+            if (started) return;
+            started = true;
             string folder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ContinuityBridge");
             try
             {
                 server = new PcServer(new DeviceStore(folder), this, IPAddress.Any, PcServer.DefaultPort);
                 server.Start();
+                SetUpAutostart(folder);
                 UpdateState();
             }
             catch (SocketException)
@@ -104,6 +136,20 @@ namespace ContinuityBridge
                 UpdateState();
                 status.Text = "Порт " + PcServer.DefaultPort + " зайнятий іншою програмою";
             }
+        }
+
+        /// <summary>Першого разу автозапуск вмикається сам, далі вирішує лише користувач.</summary>
+        private void SetUpAutostart(string folder)
+        {
+            string marker = Path.Combine(folder, "autostart-configured");
+            if (File.Exists(marker)) Autostart.Refresh();
+            else
+            {
+                Autostart.Enabled = true;
+                File.WriteAllText(marker, "");
+            }
+            autostart.Checked = Autostart.Enabled;
+            autostart.CheckedChanged += delegate { Autostart.Enabled = autostart.Checked; };
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -116,6 +162,7 @@ namespace ContinuityBridge
                 return;
             }
             tray.Visible = false;
+            callForm.Dispose();
             if (server != null) server.Stop();
             base.OnFormClosing(e);
         }
@@ -270,6 +317,45 @@ namespace ContinuityBridge
                     transfer.Text = "Отримано буфер з телефону";
                 }
                 catch (ExternalException) { transfer.Text = "Буфер зайнятий іншою програмою"; }
+            });
+        }
+
+        public void NotificationReceived(string title, string text)
+        {
+            OnWindow(() =>
+            {
+                string line = DateTime.Now.ToString("HH:mm") + "  " + title + ": " + text;
+                notifications.Items.Insert(0, line.Replace("\r", " ").Replace("\n", " "));
+                if (notifications.Items.Count > MaxNotifications) notifications.Items.RemoveAt(MaxNotifications);
+                // Windows не приймає порожній текст і обрізає довгий
+                tray.ShowBalloonTip(5000, Shorten(title, 60), Shorten(text.Length > 0 ? text : " ", 250), ToolTipIcon.None);
+            });
+        }
+
+        private static string Shorten(string text, int length)
+        {
+            return text.Length <= length ? text : text.Substring(0, length - 1) + "…";
+        }
+
+        public void CallChanged(PhoneSession phone, string state, string caller)
+        {
+            OnWindow(() =>
+            {
+                // Від'єднання іншого телефону не має ховати поточний дзвінок
+                if (state == CallState.Ended && callingPhone != phone) return;
+                callingPhone = state == CallState.Ended ? null : phone;
+                callForm.ShowCall(state, caller);
+            });
+        }
+
+        private void SendCallCommand(string command)
+        {
+            PhoneSession phone = callingPhone;
+            if (phone == null) return;
+            Task.Run(() =>
+            {
+                try { phone.SendCommand(command); }
+                catch (Exception e) { TransferChanged("Не вдалося надіслати команду: " + e.Message); }
             });
         }
 

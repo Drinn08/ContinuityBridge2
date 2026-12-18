@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 
 $references = '/r:System.Web.Extensions.dll', '/r:System.Security.dll', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll'
 $sources = Get-ChildItem (Join-Path $PSScriptRoot 'app') -Filter *.cs | ForEach-Object FullName
-$core = $sources | Where-Object { $_ -notmatch '(Program|MainForm)\.cs$' }
+$core = $sources | Where-Object { $_ -notmatch '(Program|MainForm|CallForm|Autostart)\.cs$' }
 
 & $csc /nologo /codepage:65001 /optimize /target:winexe "/out:$out\ContinuityBridge.exe" $references $sources
 if ($LASTEXITCODE) { exit 1 }

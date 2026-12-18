@@ -19,6 +19,8 @@ namespace ContinuityBridge
         void PhonesChanged();
         void ClipboardReceived(string text);
         void LockRequested();
+        void NotificationReceived(string title, string text);
+        void CallChanged(PhoneSession phone, string state, string caller);
         void TransferChanged(string text);
     }
 
@@ -166,6 +168,12 @@ namespace ContinuityBridge
                 case MessageType.Lock:
                     server.Host.LockRequested();
                     break;
+                case MessageType.Notification:
+                    server.Host.NotificationReceived(message.name ?? "", message.text ?? "");
+                    break;
+                case MessageType.Call:
+                    server.Host.CallChanged(this, message.text ?? "", message.name ?? "");
+                    break;
                 case MessageType.FileStart:
                     StartIncoming(message);
                     break;
@@ -259,6 +267,8 @@ namespace ContinuityBridge
         {
             channel.Write(new Message(MessageType.Clipboard) { text = text });
         }
+
+        public void SendCommand(string type) { channel.Write(new Message(type)); }
 
         /// <summary>Надсилає файл; викликати з фонового потоку. Файли йдуть по черзі.</summary>
         public void SendFile(string path)

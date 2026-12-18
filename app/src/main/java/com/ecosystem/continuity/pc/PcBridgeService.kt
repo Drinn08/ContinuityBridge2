@@ -16,6 +16,7 @@ class PcBridgeService : Service() {
 
     private lateinit var notifications: BridgeNotifications
     private lateinit var connection: PcConnection
+    private lateinit var calls: CallMonitor
 
     override fun onCreate() {
         super.onCreate()
@@ -28,8 +29,20 @@ class PcBridgeService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        connection = PcConnection(this, notifications::showStatus)
+        calls = CallMonitor(this) { state, caller -> connection.sendCall(state, caller) }
+        connection = PcConnection(
+            this, notifications::showStatus, onReady = calls::resend, onCallCommand = ::handleCallCommand
+        )
+        calls.start()
         PcBridge.attach(connection)
+    }
+
+    private fun handleCallCommand(command: String) {
+        when (command) {
+            PcMessageType.CALL_ANSWER -> calls.answer()
+            PcMessageType.CALL_REJECT -> calls.hangUp()
+            PcMessageType.CALL_SILENCE -> calls.silence()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -39,6 +52,7 @@ class PcBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        calls.stop()
         connection.stop()
         PcBridge.detach()
         super.onDestroy()

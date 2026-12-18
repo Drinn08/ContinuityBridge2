@@ -5,12 +5,15 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.ecosystem.continuity.pc.CallMonitor
 import com.ecosystem.continuity.pc.PcBridge
 
 /** Зв'язок з програмою на комп'ютері. */
@@ -28,7 +31,7 @@ fun PcScreen() {
     pairingRequest?.let { PcPairingDialog(it.code) }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -107,10 +110,36 @@ private fun PcActions(isRunning: Boolean, isReady: Boolean) {
         modifier = Modifier.fillMaxWidth()
     ) { Text("Заблокувати комп'ютер") }
 
+    ForwardingButtons()
+
     OutlinedButton(
         onClick = { PcBridge.forget(context) },
         modifier = Modifier.fillMaxWidth()
     ) { Text("Забути комп'ютер") }
+}
+
+/** Дозволи, без яких дзвінки та сповіщення не потраплять на комп'ютер. */
+@Composable
+private fun ForwardingButtons() {
+    val context = LocalContext.current
+    var callsAllowed by remember { mutableStateOf(CallMonitor.hasPermissions(context)) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        callsAllowed = CallMonitor.hasPermissions(context)
+        if (!callsAllowed) PcBridge.transfer.value = "Дозвольте дзвінки й контакти в налаштуваннях застосунку"
+    }
+
+    if (!callsAllowed) {
+        OutlinedButton(
+            onClick = { permissionLauncher.launch(CallMonitor.PERMISSIONS) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Показувати дзвінки на комп'ютері") }
+    }
+    OutlinedButton(
+        onClick = { context.openNotificationAccessSettings() },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Доступ до сповіщень") }
 }
 
 @Composable

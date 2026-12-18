@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -31,7 +32,14 @@ import kotlin.coroutines.coroutineContext
  * З'єднання з програмою на комп'ютері через домашню мережу або Tailscale.
  * Перший раз комп'ютер підтверджується кодом, далі телефон підключається сам.
  */
-class PcConnection(private val context: Context, private val onNotice: (String) -> Unit) {
+class PcConnection(
+    private val context: Context,
+    private val onNotice: (String) -> Unit,
+    /** Комп'ютер підключився й готовий приймати повідомлення. */
+    private val onReady: () -> Unit,
+    /** Команда щодо дзвінка: один із типів PcMessageType.CALL_*. */
+    private val onCallCommand: (String) -> Unit
+) {
     private companion object {
         const val TAG = "PcConnection"
         const val PING_MS = 20_000L
@@ -39,12 +47,17 @@ class PcConnection(private val context: Context, private val onNotice: (String) 
         const val CONFIRM_TIMEOUT_MS = 110_000
         const val MIN_RETRY_MS = 2_000L
         const val MAX_RETRY_MS = 30_000L
+        const val MAX_NOTIFICATION_LENGTH = 500
     }
 
     /** Комп'ютер відповів, але не приймає цей телефон. */
     private class DeniedException : IOException("Denied")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Сповіщення й стани дзвінка мають дійти в тому ж порядку, у якому сталися. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val orderedDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val store = PcStore(context)
     private val sendFilesLock = Mutex()
     private val outgoing = ConcurrentHashMap<Int, String>()
@@ -85,6 +98,19 @@ class PcConnection(private val context: Context, private val onNotice: (String) 
         }
     }
 
+    fun sendNotification(title: String, text: String) = send(quiet = true) {
+        it.write(
+            PcMessage(
+                PcMessageType.NOTIFICATION,
+                name = title.take(MAX_NOTIFICATION_LENGTH), text = text.take(MAX_NOTIFICATION_LENGTH)
+            )
+        )
+    }
+
+    fun sendCall(state: String, caller: String) = send(quiet = true) {
+        it.write(PcMessage(PcMessageType.CALL, name = caller, text = state))
+    }
+
     fun sendFiles(uris: List<Uri>) = send { channel ->
         sendFilesLock.withLock { uris.forEach { sendFile(channel, it) } }
     }
@@ -99,18 +125,19 @@ class PcConnection(private val context: Context, private val onNotice: (String) 
         }
     }
 
-    private fun send(action: suspend (PcChannel) -> Unit) {
+    /** @param quiet не показувати невдачу на екрані: повідомлення надсилав не користувач */
+    private fun send(quiet: Boolean = false, action: suspend (PcChannel) -> Unit) {
         val channel = ready
         if (channel == null) {
-            PcBridge.transfer.value = "Комп'ютер не підключено"
+            if (!quiet) PcBridge.transfer.value = "Комп'ютер не підключено"
             return
         }
-        scope.launch {
+        scope.launch(if (quiet) orderedDispatcher else Dispatchers.IO) {
             try {
                 action(channel)
             } catch (e: IOException) {
                 Log.w(TAG, "Send failed", e)
-                PcBridge.transfer.value = "Не вдалося надіслати"
+                if (!quiet) PcBridge.transfer.value = "Не вдалося надіслати"
             }
         }
     }
@@ -259,6 +286,7 @@ class PcConnection(private val context: Context, private val onNotice: (String) 
         val incoming = mutableMapOf<Int, IncomingPcFile>()
         ready = channel
         PcBridge.isReady.value = true
+        onReady()
         val ping = scope.launch {
             try {
                 while (true) {
@@ -292,6 +320,8 @@ class PcConnection(private val context: Context, private val onNotice: (String) 
                     .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", message.text))
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
             }
+            PcMessageType.CALL_ANSWER, PcMessageType.CALL_REJECT, PcMessageType.CALL_SILENCE ->
+                onCallCommand(message.type)
             PcMessageType.FILE_START -> guardFile(channel, incoming, id, message.name) {
                 incoming[id] = IncomingPcFile(context, message.name, message.size)
             }
