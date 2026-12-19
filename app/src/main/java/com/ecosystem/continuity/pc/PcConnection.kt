@@ -545,6 +545,7 @@ class PcConnection(
         val id = message.fileId
         when (message.type) {
             PcMessageType.CLIPBOARD -> {
+                ClipSync.last = message.text
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", message.text))
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"

@@ -18,6 +18,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Те саме вікно приймає «Поділитися» → «Комп'ютер».
  */
 class ClipSendActivity : ComponentActivity() {
+    companion object { const val EXTRA_AUTO = "auto" }
+    private val auto get() = intent?.getBooleanExtra(EXTRA_AUTO, false) == true
     private val scope = CoroutineScope(Dispatchers.Main)
     private var started = false
 
@@ -38,6 +40,7 @@ class ClipSendActivity : ComponentActivity() {
     }
 
     private fun deliver(text: String) {
+        if (auto && (text.isBlank() || text == ClipSync.last || !PcBridge.isReady.value)) return done("")
         if (text.isBlank()) return done("У буфері немає тексту")
         scope.launch {
             if (!PcBridge.isReady.value) {
@@ -46,13 +49,14 @@ class ClipSendActivity : ComponentActivity() {
             }
             val ready = withTimeoutOrNull(10_000) { PcBridge.isReady.first { it } }
             if (ready == null) return@launch done("Комп'ютер не підключено")
+            ClipSync.last = text
             PcBridge.sendClipboard(text)
             done("Буфер надіслано на комп'ютер")
         }
     }
 
     private fun done(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        if (message.isNotEmpty() && !auto) Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         finish()
     }
 

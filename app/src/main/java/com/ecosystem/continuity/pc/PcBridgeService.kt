@@ -50,11 +50,14 @@ class PcBridgeService : Service() {
         override fun onAvailable(network: Network) = connection.retryNow()
     }
 
+    private val clipWatcher by lazy { ClipWatcher(this) }
+
     override fun onCreate() {
         super.onCreate()
         notifications = BridgeNotifications(this, NOTIFICATION_ID, TITLE)
         offNotification = BridgeNotifications(this, OFF_NOTIFICATION_ID, TITLE)
         offNotification.hide()
+        clipWatcher.start()
 
         val notification = notifications.buildStatus("Пошук комп'ютера...", actions())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -130,6 +133,7 @@ class PcBridgeService : Service() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         unregisterReceiver(batteryReceiver)
         calls.stop()
+        clipWatcher.stop()
         connection.stop()
         PcBridge.detach()
         super.onDestroy()
