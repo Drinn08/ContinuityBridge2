@@ -51,6 +51,8 @@ GitHub Actions збирає APK і програму для Windows після к
 
 Програму для Windows можна зібрати й локально, без додаткових інструментів: `powershell -ExecutionPolicy Bypass -File windows\build.ps1`.
 
+Застосунок сам перевіряє [випуски](https://github.com/Drinn08/ContinuityBridge2/releases) раз на шість годин і пропонує оновитися. Щоб випустити версію, збільште `versionCode` і `versionName` у `app/build.gradle.kts` та зробіть push у `main`. Публікується лише збірка, підписана постійним ключем.
+
 Щоб нові версії APK встановлювалися поверх старих, у секретах репозиторію мають бути `SIGNING_KEYSTORE_BASE64` (файл ключа PKCS12 у Base64, псевдонім `continuity`) і `SIGNING_PASSWORD`. Без них APK підписується тимчасовим ключем.
 
 ## Структура коду

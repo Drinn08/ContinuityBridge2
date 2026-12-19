@@ -58,7 +58,17 @@ object PcBridge {
         )
     }
 
+    /** Чи хоче користувач бути на зв'язку: після оновлення застосунку з'єднання відновлюється саме. */
+    internal fun remember(context: Context, connected: Boolean) {
+        context.getSharedPreferences("pc", Context.MODE_PRIVATE).edit().putBoolean("connected", connected).apply()
+    }
+
+    fun resume(context: Context) {
+        if (context.getSharedPreferences("pc", Context.MODE_PRIVATE).getBoolean("connected", false)) connect(context)
+    }
+
     fun disconnect(context: Context) {
+        remember(context, false)
         context.stopService(Intent(context, PcBridgeService::class.java))
     }
 

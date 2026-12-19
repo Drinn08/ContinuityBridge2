@@ -12,8 +12,8 @@ android {
         applicationId = "com.ecosystem.continuity"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     // Постійний ключ дає оновлювати застосунок без видалення. Без нього діє тимчасовий ключ.
@@ -22,9 +22,15 @@ android {
         signingConfigs.getByName("debug") {
             storeFile = file(signingKeystore)
             storeType = "PKCS12"
-            storePassword = System.getenv("SIGNING_PASSWORD")
+            storePassword = System.getenv("SIGNING_PASSWORD").trim()
             keyAlias = "continuity"
-            keyPassword = System.getenv("SIGNING_PASSWORD")
+            keyPassword = System.getenv("SIGNING_PASSWORD").trim()
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -55,6 +61,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
 
     implementation("com.google.android.gms:play-services-nearby:19.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")

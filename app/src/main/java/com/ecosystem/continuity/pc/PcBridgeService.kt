@@ -111,6 +111,7 @@ class PcBridgeService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
+            PcBridge.remember(this, false)
             // Лишаємо звичайне сповіщення, щоб так само одним дотиком підключитися знову
             val connect = PendingIntent.getForegroundService(
                 this, 3, Intent(this, PcBridgeService::class.java), PendingIntent.FLAG_IMMUTABLE
@@ -119,6 +120,7 @@ class PcBridgeService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        PcBridge.remember(this, true)
         val address = intent?.getStringExtra(EXTRA_PAIR_ADDRESS)
         if (address != null) connection.pair(address) else connection.start()
         return START_STICKY

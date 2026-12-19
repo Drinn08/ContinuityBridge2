@@ -18,23 +18,52 @@ import com.ecosystem.continuity.core.Bridge
 import com.ecosystem.continuity.core.EcosystemPacket
 import com.ecosystem.continuity.core.PacketType
 import com.ecosystem.continuity.core.PairingRequest
+import com.ecosystem.continuity.update.AppUpdate
 
 @Composable
 fun MainScreen() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier = Modifier.fillMaxSize()) {
         // Версія на видноті: за знімком екрана зрозуміло, що саме встановлено
-        Text(
-            text = "Continuity Bridge ${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
-        )
+        VersionBar()
         TabRow(selectedTabIndex = tab) {
             listOf("Комп'ютер", "Телефон").forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })
             }
         }
         if (tab == 0) PcScreen() else PhoneScreen()
+    }
+}
+
+/** Номер версії, перевірка оновлень і пропозиція оновитися. */
+@Composable
+private fun VersionBar() {
+    val context = LocalContext.current
+    val update by AppUpdate.available.collectAsState()
+    val status by AppUpdate.status.collectAsState()
+    val busy by AppUpdate.busy.collectAsState()
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = "Continuity Bridge ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium)
+        TextButton(onClick = { AppUpdate.checkNow(quiet = false) }, enabled = !busy) { Text("Перевірити оновлення") }
+    }
+    update?.let {
+        Button(
+            onClick = { AppUpdate.install(context) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        ) { Text("Оновити до версії ${it.versionName}") }
+    }
+    if (status.isNotEmpty()) {
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
     }
 }
 

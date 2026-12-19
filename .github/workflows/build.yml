@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -24,11 +26,19 @@ jobs:
           gradle-version: '8.7'
 
       - name: Prepare signing key
+        id: key
         env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
-            echo "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/continuity.p12"
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ] && [ -n "$SIGNING_PASSWORD" ]; then
+            printf %s "$SIGNING_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/continuity.p12"
+            export STORE_PASSWORD="$(printf %s "$SIGNING_PASSWORD" | tr -d '\r\n')"
+            keytool -list -keystore "$RUNNER_TEMP/continuity.p12" -storetype PKCS12 -storepass:env STORE_PASSWORD -alias continuity > /dev/null || {
+              echo "::error::Signing key and password do not match, check both secrets"
+              exit 1
+            }
+            echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "SIGNING_KEYSTORE=$RUNNER_TEMP/continuity.p12" >> "$GITHUB_ENV"
           else
             echo "::warning::Signing secrets are not set, using a temporary key"
@@ -40,7 +50,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          build() { gradle testDebugUnitTest assembleDebug 2>&1 | tee build.log; }
+          build() { gradle testDebugUnitTest assembleRelease 2>&1 | tee build.log; }
           # Друга спроба лише тоді, коли не завантажилися бібліотеки
           build || { grep -q "Could not GET" build.log && sleep 60 && build; } || {
             # Помилки видно одразу на сторінці збірки
@@ -52,7 +62,40 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ContinuityBridge-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+  # Публікує версію для автооновлення. Лише з постійним ключем і лише раз на кожну версію
+  release:
+    needs: build
+    if: needs.build.outputs.signed == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/auto-update')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ContinuityBridge-APK
+
+      - name: Publish release
+        shell: bash
+        run: |
+          code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          name=$(grep -oP 'versionName = "\K[0-9.]+' app/build.gradle.kts)
+          if gh release view "v$name" > /dev/null 2>&1; then
+            echo "::notice::Version $name is already published, raise versionCode and versionName for a new one"
+            exit 0
+          fi
+          mv app-release.apk ContinuityBridge.apk
+          sum=$(sha256sum ContinuityBridge.apk | cut -d' ' -f1)
+          echo "{\"versionCode\":$code,\"versionName\":\"$name\",\"sha256\":\"$sum\"}" > update.json
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs ContinuityBridge.apk
+          gh release create "v$name" ContinuityBridge.apk update.json --target "$GITHUB_SHA" --title "Continuity Bridge $name" --notes "Версія $name ($code)"
 
   windows:
     runs-on: windows-latest
