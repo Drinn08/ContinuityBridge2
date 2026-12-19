@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Лише тимчасові копії файлів комп'ютера, відкриті з екрана «Файли ПК» -->
+<paths>
+    <cache-path name="pc" path="pc/" />
+</paths>

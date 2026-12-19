@@ -38,10 +38,33 @@ object PcMessageType {
     const val FILE_DONE = "FILE_DONE"
     const val FILE_FAILED = "FILE_FAILED"
 
+    // Файлова система. Відповідь FILES_RESULT має той самий fileId; text — код помилки PcFileError
+    const val FILES_LIST = "FILES_LIST"
+    const val FILES_RESULT = "FILES_RESULT"
+    const val FILE_GET = "FILE_GET"
+    const val FILES_DELETE = "FILES_DELETE"
+    const val FILES_RENAME = "FILES_RENAME"
+    const val FILES_NEW_FOLDER = "FILES_NEW_FOLDER"
+
+    /** Посилання на спільну папку Google Диска. */
+    const val SHARED_FOLDER = "SHARED_FOLDER"
+
     // Пошук у домашній мережі, окремі пакети UDP. text — хеш сертифіката комп'ютера
     const val DISCOVER = "DISCOVER"
     const val FOUND = "FOUND"
 }
+
+/** Один рядок переліку файлів. */
+@Serializable
+data class PcFileEntry(
+    val name: String,
+    /** Гарна назва кореневої папки, інакше порожньо. */
+    val label: String = "",
+    val dir: Boolean = false,
+    val size: Long = 0,
+    /** Мілісекунди від 1970 року. */
+    val time: Long = 0
+)
 
 /** Повідомлення JSON. Назви полів є частиною протоколу. */
 @Serializable
@@ -52,7 +75,10 @@ data class PcMessage(
     val text: String = "",
     val fileId: Int = 0,
     val size: Long = 0,
-    val items: List<String> = emptyList()
+    val items: List<String> = emptyList(),
+    /** FILE_START: на який FILE_GET це відповідь; 0 — файл надіслали самі. */
+    val request: Int = 0,
+    val entries: List<PcFileEntry>? = null
 )
 
 /** Повідомлення як байти JSON, однаково для з'єднання і для пошуку. */

@@ -5,6 +5,8 @@
 ## Телефон і комп'ютер
 
 - файли в обидва боки: на комп'ютері й телефоні вони з'являються в `Завантаження/Continuity Bridge`;
+- доступ до файлів: комп'ютер бачить сховище телефону (після дозволу «Доступ до всіх файлів»), телефон — вибрані папки комп'ютера;
+- спільна папка на Google Диску для файлів, потрібних без зв'язку;
 - буфер обміну в обидва боки кнопкою;
 - блокування комп'ютера з телефону;
 - сповіщення телефону на комп'ютері;
@@ -64,6 +66,8 @@ GitHub Actions збирає APK і програму для Windows після к
 | `pc/PcConnection.kt` | з'єднання з комп'ютером, файли, буфер |
 | `pc/PcDiscovery.kt`, `pc/Tailscale.kt` | пошук комп'ютера вдома і зв'язок поза домом |
 | `pc/PcTileService.kt` | плитка в шторці |
+| `pc/PhoneStorage.kt` | файли телефону для комп'ютера |
+| `pc/PcFiles.kt`, `ui/PcFilesScreen.kt` | файли з комп'ютера, екран «Файли ПК» |
 | `pc/CallMonitor.kt` | вхідні дзвінки |
 | `pc/PcProtocol.kt`, `pc/PcTransport.kt` | формат повідомлень і шифрування |
 | `core/Bridge.kt` | спільний стан і команди для екрана та служб |
@@ -76,4 +80,4 @@ GitHub Actions збирає APK і програму для Windows після к
 
 Щоб додати новий тип даних: додайте його в `PacketType`, надсилайте через `Bridge.send` і обробіть у `ConnectionForegroundService.handlePacket`.
 
-Програма для Windows у `windows/app`: `MainForm.cs` — вікно, `CallForm.cs` — дзвінок, `Autostart.cs` — автозапуск, `PcServer.cs` і `PhoneSession.cs` — з'єднання, `Discovery.cs` — відповідь на пошук, `Wire.cs` — формат повідомлень, `DeviceStore.cs` — довірені телефони. Формат у `Wire.cs` і `PcProtocol.kt` має збігатися.
+Основна програма для Windows тепер острівець MyIsland (окремий проєкт). У `windows/app` лишилася попередня окрема програма без доступу до файлів: `MainForm.cs` — вікно, `CallForm.cs` — дзвінок, `Autostart.cs` — автозапуск, `PcServer.cs` і `PhoneSession.cs` — з'єднання, `Discovery.cs` — відповідь на пошук, `Wire.cs` — формат повідомлень, `DeviceStore.cs` — довірені телефони. Формат у `Wire.cs` і `PcProtocol.kt` має збігатися.

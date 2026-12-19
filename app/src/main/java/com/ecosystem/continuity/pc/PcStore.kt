@@ -15,7 +15,9 @@ data class SavedPc(
     val addresses: List<String>,
     val certificateHash: String,
     val deviceId: String,
-    val token: String
+    val token: String,
+    /** Посилання на спільну папку Google Диска, якщо її створено. */
+    val sharedFolder: String = ""
 )
 
 /** Файл лежить у noBackupFilesDir, щоб токен не потрапляв у резервні копії. */

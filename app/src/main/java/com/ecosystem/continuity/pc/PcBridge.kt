@@ -1,9 +1,15 @@
 package com.ecosystem.continuity.pc
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.io.IOException
 
 /** Код, який має збігатися з кодом на екрані комп'ютера. */
 data class PcPairingRequest(val code: String)
@@ -22,10 +28,23 @@ object PcBridge {
     /** Удома комп'ютера немає, а Tailscale вимкнений і сам не ввімкнувся. */
     val needsTailscale = MutableStateFlow(false)
 
+    /** Іде завантаження з екрана «Файли ПК». */
+    val downloading = MutableStateFlow(false)
+
+    /** Росте з кожним файлом, який зберіг комп'ютер: екран оновлює перелік. */
+    val sentFiles = MutableStateFlow(0)
+
+    /** Посилання на спільну папку Google Диска або "". */
+    val sharedFolder = MutableStateFlow("")
+
+    private val scope = MainScope()
+    private var download: Job? = null
     private var connection: PcConnection? = null
 
     fun loadSaved(context: Context) {
-        pcName.value = PcStore(context).load()?.name
+        val saved = PcStore(context).load()
+        pcName.value = saved?.name
+        sharedFolder.value = saved?.sharedFolder.orEmpty()
     }
 
     fun connect(context: Context) {
@@ -47,11 +66,55 @@ object PcBridge {
         disconnect(context)
         PcStore(context).clear()
         pcName.value = null
+        sharedFolder.value = ""
     }
 
     fun answerPairing(accepted: Boolean) { connection?.answerPairing(accepted) }
     fun sendClipboard(text: String) { connection?.sendClipboard(text) }
-    fun sendFiles(uris: List<Uri>) { connection?.sendFiles(uris) }
+
+    /** @param folder папка комп'ютера або "", щоб він поклав у свої завантаження */
+    fun sendFiles(uris: List<Uri>, folder: String = "") { connection?.sendFiles(uris, folder) }
+
+    suspend fun listPc(path: String): List<PcFileEntry> =
+        (connection ?: throw PcFileException(PcFileError.FAILED)).list(path)
+
+    /** Завантажує файл комп'ютера. Живе довше за екран, тому поворот телефону його не зупиняє. */
+    fun download(context: Context, path: String, open: Boolean) {
+        val connection = connection ?: return
+        if (downloading.value) {
+            transfer.value = "Спершу дочекайтеся попереднього файлу"
+            return
+        }
+        val app = context.applicationContext
+        downloading.value = true
+        download = scope.launch {
+            try {
+                val uri = connection.fetch(path, toCache = open)
+                if (open) openFile(app, uri, path.substringAfterLast('/'))
+            } catch (e: CancellationException) {
+                transfer.value = "Скасовано"
+                throw e
+            } catch (e: IOException) {
+                transfer.value = "Не вдалося завантажити"
+            } finally {
+                downloading.value = false
+            }
+        }
+    }
+
+    fun cancelDownload() { download?.cancel() }
+
+    private fun openFile(context: Context, uri: Uri, name: String) {
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeType(name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        transfer.value = try {
+            context.startActivity(view)
+            ""
+        } catch (e: ActivityNotFoundException) {
+            "Немає застосунку, який відкриває такі файли. Натисніть «Завантажити»"
+        }
+    }
+
     fun lockPc() { connection?.lockPc() }
     fun sendNotification(title: String, text: String) { connection?.sendNotification(title, text) }
 

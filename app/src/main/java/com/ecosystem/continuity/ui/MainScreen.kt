@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.ecosystem.continuity.BuildConfig
 import com.ecosystem.continuity.core.Bridge
 import com.ecosystem.continuity.core.EcosystemPacket
 import com.ecosystem.continuity.core.PacketType
@@ -22,6 +23,12 @@ import com.ecosystem.continuity.core.PairingRequest
 fun MainScreen() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(modifier = Modifier.fillMaxSize()) {
+        // Версія на видноті: за знімком екрана зрозуміло, що саме встановлено
+        Text(
+            text = "Continuity Bridge ${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+        )
         TabRow(selectedTabIndex = tab) {
             listOf("Комп'ютер", "Телефон").forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title) })

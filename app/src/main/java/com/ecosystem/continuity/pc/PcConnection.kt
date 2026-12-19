@@ -23,8 +23,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
@@ -50,6 +52,8 @@ class PcConnection(
         const val MAX_RETRY_MS = 30_000L
         const val MAX_NOTIFICATION_LENGTH = 500
         const val MAX_ADDRESSES = 8
+        const val ANSWER_TIMEOUT_MS = 25_000L
+        const val SHARED_FOLDER_PREFIX = "https://drive.google.com/drive/folders/"
         const val DISCOVERY_MS = 3_000L
 
         /** Фора домашній мережі: вона швидша за Tailscale. */
@@ -69,6 +73,16 @@ class PcConnection(
     private val sendFilesLock = Mutex()
     private val outgoing = ConcurrentHashMap<Int, String>()
     private val nextFileId = AtomicInteger()
+
+    /** Файл, який ми попросили в комп'ютера. */
+    private class Download(val toCache: Boolean) {
+        val done = CompletableDeferred<Uri>()
+    }
+
+    private val storage = PhoneStorage(context)
+    private val nextRequest = AtomicInteger()
+    private val questions = ConcurrentHashMap<Int, CompletableDeferred<PcMessage>>()
+    private val downloads = ConcurrentHashMap<Int, Download>()
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -131,8 +145,123 @@ class PcConnection(
         )
     }
 
-    fun sendFiles(uris: List<Uri>) = send { channel ->
-        sendFilesLock.withLock { uris.forEach { sendFile(channel, it) } }
+    fun sendFiles(uris: List<Uri>, folder: String = "") = send { channel ->
+        sendFilesLock.withLock { uris.forEach { sendFile(channel, it, folder) } }
+    }
+
+    // Файли комп'ютера
+
+    suspend fun list(path: String): List<PcFileEntry> = withContext(Dispatchers.IO) {
+        val all = mutableListOf<PcFileEntry>()
+        while (true) {
+            val answer = ask(PcMessage(PcMessageType.FILES_LIST, text = path, size = all.size.toLong()))
+            val page = answer.entries.orEmpty()
+            all += page
+            if (page.isEmpty() || all.size >= answer.size) break
+        }
+        all
+    }
+
+    private suspend fun ask(question: PcMessage): PcMessage {
+        val channel = ready ?: throw PcFileException(PcFileError.FAILED)
+        val id = nextRequest.incrementAndGet()
+        val answer = CompletableDeferred<PcMessage>()
+        questions[id] = answer
+        try {
+            channel.write(question.copy(fileId = id))
+            val message = withTimeoutOrNull(ANSWER_TIMEOUT_MS) { answer.await() }
+                ?: throw PcFileException(PcFileError.FAILED)
+            if (message.text.isNotEmpty()) throw PcFileException(message.text)
+            return message
+        } finally {
+            questions.remove(id)
+        }
+    }
+
+    /** @param toCache тимчасова копія, щоб одразу відкрити; інакше файл лягає в «Завантаження» */
+    suspend fun fetch(path: String, toCache: Boolean): Uri = withContext(Dispatchers.IO) {
+        val channel = ready ?: throw PcFileException(PcFileError.FAILED)
+        val id = nextRequest.incrementAndGet()
+        val download = Download(toCache)
+        downloads[id] = download
+        try {
+            channel.write(PcMessage(PcMessageType.FILE_GET, fileId = id, text = path))
+            download.done.await()
+        } finally {
+            // Якщо скасували, наступна частина файлу не знайде запису, і комп'ютер зупиниться
+            downloads.remove(id)
+        }
+    }
+
+    // Комп'ютер працює з файлами телефону
+
+    private fun serve(channel: PcChannel, question: PcMessage) {
+        scope.launch {
+            try {
+                try {
+                    answer(channel, question)
+                } catch (e: PcFileException) {
+                    channel.write(PcMessage(PcMessageType.FILES_RESULT, fileId = question.fileId, text = e.code))
+                } catch (e: SecurityException) {
+                    channel.write(
+                        PcMessage(PcMessageType.FILES_RESULT, fileId = question.fileId, text = PcFileError.DENIED)
+                    )
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Cannot answer", e)
+            }
+        }
+    }
+
+    private suspend fun answer(channel: PcChannel, question: PcMessage) {
+        val result = PcMessage(PcMessageType.FILES_RESULT, fileId = question.fileId)
+        when (question.type) {
+            PcMessageType.FILES_LIST -> {
+                val (entries, total) = storage.list(question.text, question.size.toInt())
+                channel.write(result.copy(size = total.toLong(), entries = entries))
+            }
+            PcMessageType.FILE_GET -> {
+                val file = storage.resolve(question.text)
+                if (!file.isFile) throw PcFileException(PcFileError.NOT_FOUND)
+                sendFilesLock.withLock {
+                    val input = try {
+                        file.inputStream()
+                    } catch (e: IOException) {
+                        throw PcFileException(PcFileError.DENIED)
+                    }
+                    sendStream(channel, OutgoingFileInfo(file.name, file.length()), input, request = question.fileId)
+                }
+            }
+            PcMessageType.FILES_NEW_FOLDER ->
+                channel.write(result.copy(name = storage.newFolder(question.text, question.name)))
+            PcMessageType.FILES_RENAME -> {
+                storage.rename(question.text, question.name)
+                channel.write(result)
+            }
+            PcMessageType.FILES_DELETE -> {
+                storage.delete(question.text)
+                channel.write(result)
+            }
+        }
+    }
+
+    /** Місце для файлу, що надходить: за нашим запитом, у вибрану папку або у «Завантаження». */
+    private fun createIncoming(start: PcMessage): IncomingPcFile {
+        val file = when {
+            start.request != 0 -> {
+                val download = downloads[start.request] ?: throw IOException("Cancelled")
+                if (download.toCache) CachedPcFile(context, start.name, start.size)
+                else DownloadedPcFile(context, start.name, start.size)
+            }
+            start.text.isNotEmpty() -> FolderPcFile(context, storage.folder(start.text), start.name, start.size)
+            else -> DownloadedPcFile(context, start.name, start.size)
+        }
+        file.request = start.request
+        return file
+    }
+
+    private fun failDownload(request: Int, code: String = PcFileError.FAILED) {
+        downloads.remove(request)?.done?.completeExceptionally(PcFileException(code))
     }
 
     private fun restart(block: suspend () -> Unit) {
@@ -399,6 +528,8 @@ class PcConnection(
             ping.cancel()
             incoming.values.forEach { it.abort() }
             outgoing.clear()
+            questions.values.forEach { it.completeExceptionally(PcFileException(PcFileError.FAILED)) }
+            downloads.keys.forEach { failDownload(it) }
         }
     }
 
@@ -413,18 +544,36 @@ class PcConnection(
             PcMessageType.CALL_ANSWER, PcMessageType.CALL_REJECT, PcMessageType.CALL_SILENCE ->
                 onCallCommand(message.type)
             PcMessageType.FILE_START -> guardFile(channel, incoming, id, message.name) {
-                incoming[id] = IncomingPcFile(context, message.name, message.size)
+                incoming[id] = createIncoming(message)
             }
             PcMessageType.FILE_END -> incoming[id]?.let { file ->
                 guardFile(channel, incoming, id, file.name) {
-                    file.finish()
+                    val uri = file.finish()
                     incoming.remove(id)
+                    downloads.remove(file.request)?.done?.complete(uri)
                     PcBridge.transfer.value = "Отримано: ${file.name}"
                     channel.write(PcMessage(PcMessageType.FILE_DONE, fileId = id))
                 }
             }
-            PcMessageType.FILE_CANCEL -> incoming.remove(id)?.abort()
-            PcMessageType.FILE_DONE -> outgoing.remove(id)?.let { PcBridge.transfer.value = "Надіслано: $it" }
+            PcMessageType.FILE_CANCEL -> incoming.remove(id)?.let { file ->
+                file.abort()
+                failDownload(file.request)
+                PcBridge.transfer.value = "Комп'ютер скасував: ${file.name}"
+            }
+            PcMessageType.FILE_DONE -> outgoing.remove(id)?.let {
+                PcBridge.transfer.value = "Надіслано: $it"
+                PcBridge.sentFiles.value++
+            }
+            PcMessageType.FILES_RESULT -> {
+                questions.remove(id)?.complete(message)
+                failDownload(id, message.text.ifEmpty { PcFileError.FAILED })
+            }
+            PcMessageType.FILES_LIST, PcMessageType.FILE_GET, PcMessageType.FILES_NEW_FOLDER,
+            PcMessageType.FILES_RENAME, PcMessageType.FILES_DELETE -> serve(channel, message)
+            PcMessageType.SHARED_FOLDER -> if (message.text.startsWith(SHARED_FOLDER_PREFIX)) {
+                store.load()?.let { store.save(it.copy(sharedFolder = message.text)) }
+                PcBridge.sharedFolder.value = message.text
+            }
             PcMessageType.FILE_FAILED -> outgoing.remove(id)?.let {
                 PcBridge.transfer.value = "Комп'ютер не зміг зберегти: $it"
             }
@@ -436,6 +585,7 @@ class PcConnection(
     private fun receiveChunk(channel: PcChannel, incoming: MutableMap<Int, IncomingPcFile>, chunk: ChunkFrame) {
         val file = incoming[chunk.fileId] ?: return
         guardFile(channel, incoming, chunk.fileId, file.name) {
+            if (file.request != 0 && !downloads.containsKey(file.request)) throw IOException("Cancelled")
             val before = file.percent
             file.write(chunk.data)
             if (file.percent != before) {
@@ -453,14 +603,16 @@ class PcConnection(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.w(TAG, "Cannot receive file", e)
-            incoming.remove(id)?.abort()
+            incoming.remove(id)?.let { file ->
+                file.abort()
+                failDownload(file.request)
+            }
             PcBridge.transfer.value = "Не вдалося отримати: $name"
             channel.write(PcMessage(PcMessageType.FILE_FAILED, fileId = id))
         }
     }
 
-    private suspend fun sendFile(channel: PcChannel, uri: Uri) {
-        val id = nextFileId.incrementAndGet()
+    private suspend fun sendFile(channel: PcChannel, uri: Uri, folder: String) {
         val info = try {
             context.fileInfo(uri)
         } catch (e: RuntimeException) {
@@ -477,10 +629,25 @@ class PcConnection(
             PcBridge.transfer.value = "Не вдалося відкрити: ${info.name}"
             return
         }
+        sendStream(channel, info, input, folder)
+    }
 
+    /**
+     * @param folder папка комп'ютера або "", тоді він вибирає місце сам
+     * @param request на який FILE_GET це відповідь
+     */
+    private suspend fun sendStream(
+        channel: PcChannel, info: OutgoingFileInfo, input: InputStream, folder: String = "", request: Int = 0
+    ) {
+        val id = nextFileId.incrementAndGet()
         input.use {
             outgoing[id] = info.name
-            channel.write(PcMessage(PcMessageType.FILE_START, fileId = id, name = info.name, size = info.size))
+            channel.write(
+                PcMessage(
+                    PcMessageType.FILE_START, fileId = id, name = info.name, size = info.size,
+                    text = folder, request = request
+                )
+            )
             val buffer = ByteArray(PcChannel.CHUNK_SIZE)
             var sent = 0L
             var percent = -1

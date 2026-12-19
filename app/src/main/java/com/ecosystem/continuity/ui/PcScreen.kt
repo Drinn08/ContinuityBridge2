@@ -3,8 +3,11 @@ package com.ecosystem.continuity.ui
 import android.Manifest
 import android.app.StatusBarManager
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -22,6 +25,7 @@ import com.ecosystem.continuity.pc.FoundPc
 import com.ecosystem.continuity.pc.PcBridge
 import com.ecosystem.continuity.pc.PcDiscovery
 import com.ecosystem.continuity.pc.PcTileService
+import com.ecosystem.continuity.pc.PhoneStorage
 import com.ecosystem.continuity.pc.Tailscale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,8 +45,14 @@ fun PcScreen() {
     val isReady by PcBridge.isReady.collectAsState()
     val pairingRequest by PcBridge.pairingRequest.collectAsState()
 
+    var showFiles by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
     pairingRequest?.let { PcPairingDialog(it.code) }
+    if (showFiles && isReady) {
+        PcFilesScreen(onClose = { showFiles = false })
+        return
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -57,7 +67,7 @@ fun PcScreen() {
             }
         }
 
-        if (pcName == null) AddPc() else PcActions(isRunning, isReady)
+        if (pcName == null) AddPc() else PcActions(isRunning, isReady, onFiles = { showFiles = true })
     }
 }
 
@@ -161,6 +171,45 @@ private fun AddTileButton() {
     ) { Text("Додати кнопку в шторку") }
 }
 
+/** Спільна папка на Google Диску: відкриває її в застосунку «Диск», працює і без зв'язку з комп'ютером. */
+@Composable
+private fun SharedFolderButton() {
+    val context = LocalContext.current
+    val link by PcBridge.sharedFolder.collectAsState()
+    if (link.isEmpty()) return
+    Button(
+        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Спільна папка на Диску") }
+}
+
+/** Без цього дозволу комп'ютер не бачить файлів телефону. Решта працює і так. */
+@Composable
+private fun AllFilesButton() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(PhoneStorage.isAllowed()) }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        allowed = PhoneStorage.isAllowed()
+    }
+    if (allowed) return
+    OutlinedButton(
+        onClick = {
+            settings.launch(
+                Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                )
+            )
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Доступ до всіх файлів") }
+    Text(
+        text = "Потрібен, щоб відкривати файли телефону на комп'ютері. Бачить їх лише ваш доданий комп'ютер.",
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
 /** Показується, лише коли Tailscale не вдалося ввімкнути без користувача. */
 @Composable
 private fun TailscaleButton() {
@@ -174,7 +223,7 @@ private fun TailscaleButton() {
 }
 
 @Composable
-private fun PcActions(isRunning: Boolean, isReady: Boolean) {
+private fun PcActions(isRunning: Boolean, isReady: Boolean, onFiles: () -> Unit) {
     val context = LocalContext.current
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -186,6 +235,13 @@ private fun PcActions(isRunning: Boolean, isReady: Boolean) {
     ) { Text(if (isRunning) "Відключити" else "Підключити") }
 
     TailscaleButton()
+
+    Button(
+        onClick = onFiles,
+        enabled = isReady,
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Файли ПК") }
+    SharedFolderButton()
 
     Button(
         onClick = { filePicker.launch(arrayOf("*/*")) },
@@ -209,6 +265,7 @@ private fun PcActions(isRunning: Boolean, isReady: Boolean) {
     ) { Text("Заблокувати комп'ютер") }
 
     ForwardingButtons()
+    AllFilesButton()
     AddTileButton()
 
     OutlinedButton(
