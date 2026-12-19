@@ -1,76 +1,71 @@
 # ContinuityBridge2
 
-Personal hobby Android app that links two Android devices into one small "ecosystem" (think Apple Continuity, on Android): notification mirroring and clipboard sync, peer-to-peer, no cloud, no account.
+Personal hobby Android app that links a phone with a Windows PC, and two Android devices, into one small "ecosystem" (think Apple Continuity): notifications, calls, clipboard, files. Peer-to-peer, no own server, no account. The PC side is MyIsland, a separate project in `../projects`.
 
-Owner: Андрій. Reply to him in Ukrainian: short, informal, a bit of humor. If he is wrong, say so directly. Code identifiers, commit messages and this file stay in English; UI strings and code comments are currently in Ukrainian, keep that style.
+Owner: Андрій. Reply to him in Ukrainian: short, informal, a bit of humor. If he is wrong, say so directly. Code identifiers, commit messages and this file stay in English; UI strings and code comments are in Ukrainian, keep that style.
 
 ## Stack
 
-- Kotlin, Jetpack Compose (Material 3), kotlinx.serialization (JSON), coroutines
-- Google Play Services Nearby Connections (`play-services-nearby`), strategy `P2P_POINT_TO_POINT`
+- Kotlin, Jetpack Compose (Material You), kotlinx.serialization, coroutines, WorkManager
+- Phone↔PC: TLS over TCP 47821, UDP 47821 for discovery, Tailscale away from home
+- Phone↔phone: Google Nearby Connections
 - minSdk 29, targetSdk/compileSdk 34, JDK 17, Gradle 8.7
-- `dev.rikka.shizuku` is in dependencies but not used yet (candidate for background clipboard, see Roadmap)
 
 ## Layout
 
 ```
 app/src/main/java/com/ecosystem/continuity/
-├── MainActivity.kt                      # setup UI (Compose): permissions, battery, listener access, test buttons
-├── core/
-│   ├── ConnectionForegroundService.kt   # Nearby advertise/discover/connect, packet send/receive, mirrored notifications
-│   └── EcosystemPacket.kt               # wire format: type, senderDevice, title, body, extraData, timestamp
-└── services/
-    └── EcosystemNotificationService.kt  # NotificationListenerService, builds NOTIFICATION packets
+├── pc/        # phone↔PC: PcConnection (link, files), PcProtocol (wire format), PcDiscovery, Tailscale,
+│              #   PcBridge (state for UI), PcBridgeService, PhoneStorage (phone files for PC), CallMonitor, PcTileService
+├── core/      # phone↔phone: BridgeConnection (Nearby), TrustStore, PairingCrypto, EcosystemPacket
+├── services/  # EcosystemNotificationService: sends notifications to both sides
+├── ui/        # HomeScreen, SettingsScreen, PcFilesScreen, PhoneScreen, shared parts in Components
+└── update/    # auto-update from GitHub Releases
+app/src/test          # JVM tests: protocol, storage paths, update info
+app/src/androidTest   # ScreenshotTest: runs on the CI emulator
+windows/              # old standalone PC app, frozen; do not develop
 ```
 
 ## How it works
 
-- `ConnectionForegroundService` advertises and discovers at the same time with one `SERVICE_ID`. On connect it stops both, on disconnect it restarts them.
-- State is exposed to the UI through `MutableStateFlow` fields in the service companion object. `sendPacket()` goes through a static `instance`.
-- Packet types are plain strings: `NOTIFICATION`, `CLIPBOARD`, `PING`. Receiving a `NOTIFICATION` re-posts it on the `continuity_mirror_channel`; receiving a `CLIPBOARD` sets the primary clip.
-- `EcosystemNotificationService` skips ongoing notifications, its own package (loop protection) and empty bodies.
+- The phone races all known PC addresses, LAN discovery and (a bit later) Tailscale; the first one with the pinned certificate wins.
+- A new PC or phone is confirmed by a code on both screens, then a stored token/key is used.
+- File requests carry an id in `fileId`; the answer has the same id. Paths start with a root key, so nothing outside the allowed roots can be named.
+- The shared folder lives on Google Drive; the PC only sends its link.
 
-## Build and check
+## Build, check, release
 
-```bash
-gradle assembleDebug            # no Gradle wrapper in the repo yet; use Gradle 8.7 + JDK 17
-# output: app/build/outputs/apk/debug/app-debug.apk
-```
-
-- CI (`.github/workflows/build.yml`) builds a debug APK on every push to `main`.
-- There are no tests yet. New logic that does not touch Android APIs (packet encoding, filtering, dedupe, role selection) goes into `app/src/test` as plain JVM tests.
-- Anything that touches Nearby, notifications or clipboard can only be verified on two real devices. Say clearly when you could not verify it.
+- No Android SDK on the PC: GitHub Actions builds on push to `main` and `feature/**` (tests, APK, emulator screenshots).
+- Release: raise `versionCode` and `versionName`, commit, tag it `vX.Y`, push branch and tag together. Publishing works from `main` and `feature/auto-update*`; phones then offer the update.
+- Signing key: secrets `SIGNING_KEYSTORE_BASE64` and `SIGNING_PASSWORD`, original in `Documents/Continuity Bridge Key`. Never print, commit or replace it: updates would stop installing.
+- Save every released APK as `ContinuityBridge-X.Y-ВСТАНОВИТИ.apk` to `Documents/Continuity Bridge` and Google Drive `06 Проєкти/Continuity Bridge`.
+- Calls, notifications, tile, permissions and updates can only be verified on a real phone. Say clearly what you could not verify.
 
 ## Hard rules
 
-1. Never call `acceptConnection` without checking `ConnectionInfo.authenticationDigits` / authentication token against a user confirmation or a stored trusted device. (Known gap in the current code, fix it before adding features.)
-2. Notification text can contain OTP codes and private messages. Never log notification title/body, never send them anywhere except the paired device, and prefer an allowlist of apps over mirroring everything.
-3. Android 10+ blocks reading the clipboard from the background. Do not pretend clipboard sync is automatic unless it really is; reading is allowed only from the foreground (or via an agreed workaround). Writing the clipboard is fine.
-4. Do not add permissions to `AndroidManifest.xml` without a reason, and update the README permissions section when you do.
-5. Do not break the wire format silently: if `EcosystemPacket` changes, add a protocol version field and keep decoding tolerant (`ignoreUnknownKeys`).
-6. Keep changes small: one feature or fix per commit.
+1. Never accept a connection without a confirmed code or a stored key. Never weaken certificate pinning.
+2. Never log notification text, clipboard, file names or keys, and send them only to the paired device.
+3. Android 10+ blocks reading the clipboard from the background: sending it is a button, do not call it automatic.
+4. No new permissions in `AndroidManifest.xml` without a reason; keep the README up to date.
+5. `pc/PcProtocol.kt` must match `../projects/Phone/Wire.cs`. Only add optional fields and new types, never rename: old versions must keep working.
+6. One feature or fix per commit. Do not ask before edits, commits, pushes to feature branches and builds. Ask before deleting, merging into `main`, logins, passwords, money.
 
-## Working with models
+## Who does what
 
-- Protocol, pairing, encryption and the background-clipboard decision: plan first (`/model opusplan` or plan mode with Opus), then implement with Sonnet.
-- Routine feature code, Compose screens, tests: Sonnet.
-- Searching the repo, boilerplate, strings, README: delegate to the `repo-scout` subagent (Haiku).
-- Before merging anything that touches `core/` or `services/`, run the `security-reviewer` subagent (Opus) and fix what it finds.
-- The Claude Code `/advisor` command is deprecated and turns off on 5 Jan 2027. Do not build the workflow around it.
+- **Sonnet** (main session) writes all the code, screens and tests.
+- **`opus-advisor`** only advises, and only in hard spots: protocol, pairing, crypto, architecture, a bug that survived two attempts. One precise question at a time.
+- **`repo-scout`** (Haiku) does the chores: searching, boilerplate, strings, README, reading logs.
+- **`security-reviewer`** (Opus) runs once, before merging into `main`.
+- Save tokens: read only the needed parts of files, do not rebuild without a reason, report briefly.
 
 ## Roadmap
 
-1. Base: this file, tests for `EcosystemPacket`, sealed class instead of string types, protocol version
-2. Pairing security: confirmation code on both screens, trusted device storage, deterministic roles (avoid both sides calling `requestConnection`), clean restart of advertising/discovery
-3. Notifications: app allowlist, dedupe by `sbn.key`, dismiss sync, tap opens the source app, no random notification ids
-4. Clipboard in background: decide between Shizuku, a Quick Settings tile, or a Share target (needs a written decision first)
-5. Files: Nearby `Payload.fromFile`
-6. Full security review before any public release
+1. Check on the real phone: auto-update, files both ways, calls, tile
+2. Notifications: choose apps, dismiss on both sides, open the source app
+3. Merge the feature branches into `main` after a security review
 
 ## Definition of done
 
-- `gradle assembleDebug` passes
-- JVM tests pass (when they exist)
-- Manual check on two devices described in the PR/commit message, or "not verified on device" stated explicitly
-- README and permissions list are up to date
-- `security-reviewer` run for changes in `core/` or `services/`
+- CI is green, and new logic without Android APIs has a JVM test
+- Checked on the phone, or "not verified on device" is stated
+- README and the permissions list are up to date
