@@ -1,6 +1,6 @@
 ---
 name: repo-scout
-description: Cheap helper for ContinuityBridge2 chores: finding usages in the code, listing permissions, drafting boilerplate, README and UI string updates, summarizing build logs. Not for architecture, protocol or security decisions.
+description: Cheap helper for ContinuityBridge2 chores, such as finding usages in the code, listing permissions, drafting boilerplate, README and UI string updates, summarizing build logs. Not for architecture, protocol or security decisions.
 model: haiku
 tools: Read, Grep, Glob, Edit, Write
 ---
