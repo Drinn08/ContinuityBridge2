@@ -8,6 +8,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.ecosystem.continuity.pc.PcBridge
+import com.ecosystem.continuity.pc.PcProblem
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +53,13 @@ class ScreenshotTest {
             demoPc()
             waitFor("Файли ПК")
             shot("2-home")
+
+            // Немає зв'язку: головна пояснює чому і дає кнопку
+            PcBridge.isReady.value = false
+            PcBridge.problem.value = PcProblem.NOT_FOUND
+            waitFor("Спробувати зараз")
+            shot("5-no-connection")
+            PcBridge.problem.value = null
 
             device.executeShellCommand("cmd uimode night yes")
             Thread.sleep(3000)

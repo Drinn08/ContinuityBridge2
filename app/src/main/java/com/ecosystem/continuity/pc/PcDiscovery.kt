@@ -1,5 +1,6 @@
 package com.ecosystem.continuity.pc
 
+import android.os.Build
 import android.util.Log
 import java.io.IOException
 import java.net.DatagramPacket
@@ -26,7 +27,9 @@ object PcDiscovery {
      */
     fun find(certificateHash: String, timeoutMs: Long): List<FoundPc> {
         val found = LinkedHashMap<String, FoundPc>()
-        val request = PcMessageCodec.encode(PcMessage(PcMessageType.DISCOVER, text = certificateHash))
+        // Назву телефону кажемо лише тоді, коли додаємо новий комп'ютер: він покаже її в питанні
+        val name = if (certificateHash.isEmpty()) Build.MODEL else ""
+        val request = PcMessageCodec.encode(PcMessage(PcMessageType.DISCOVER, name = name, text = certificateHash))
         try {
             DatagramSocket().use { socket ->
                 socket.broadcast = true

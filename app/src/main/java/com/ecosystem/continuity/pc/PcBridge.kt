@@ -14,6 +14,9 @@ import java.io.IOException
 /** Код, який має збігатися з кодом на екрані комп'ютера. */
 data class PcPairingRequest(val code: String)
 
+/** Чому немає зв'язку. Головна показує причину і кнопку, яка її виправляє. */
+enum class PcProblem { NO_NETWORK, TAILSCALE_OFF, NOT_FOUND, NOT_PAIRED }
+
 /** Спільна точка доступу до з'єднання з комп'ютером: екран читає стан і надсилає команди. */
 object PcBridge {
     const val STATUS_OFF = "Відключено"
@@ -28,8 +31,7 @@ object PcBridge {
     val route = MutableStateFlow("")
     val pairingRequest = MutableStateFlow<PcPairingRequest?>(null)
 
-    /** Удома комп'ютера немає, а Tailscale вимкнений і сам не ввімкнувся. */
-    val needsTailscale = MutableStateFlow(false)
+    val problem = MutableStateFlow<PcProblem?>(null)
 
     /** Іде завантаження з екрана «Файли ПК». */
     val downloading = MutableStateFlow(false)
@@ -115,6 +117,9 @@ object PcBridge {
         }
     }
 
+    /** Спробувати зараз, не чекаючи паузи. */
+    fun retry() { connection?.retryNow() }
+
     fun cancelDownload() { download?.cancel() }
 
     private fun openFile(context: Context, uri: Uri, name: String) {
@@ -141,7 +146,7 @@ object PcBridge {
         isRunning.value = false
         isReady.value = false
         pairingRequest.value = null
-        needsTailscale.value = false
+        problem.value = null
         status.value = STATUS_OFF
     }
 }

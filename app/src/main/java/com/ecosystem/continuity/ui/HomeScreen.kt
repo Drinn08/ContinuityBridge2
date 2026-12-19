@@ -5,13 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Settings as SettingsIcon
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,13 +25,15 @@ import com.ecosystem.continuity.R
 import com.ecosystem.continuity.pc.FoundPc
 import com.ecosystem.continuity.pc.PcBridge
 import com.ecosystem.continuity.pc.PcDiscovery
+import com.ecosystem.continuity.pc.PcProblem
 import com.ecosystem.continuity.pc.Tailscale
 import com.ecosystem.continuity.update.AppUpdate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val SEARCH_ATTEMPTS = 6
+/** Хвилина: за цей час треба встигнути натиснути «Додати» на комп'ютері. */
+private const val SEARCH_ATTEMPTS = 40
 private const val SEARCH_STEP_MS = 1_500L
 private val PROGRESS = Regex(" — (\\d+)%$")
 
@@ -47,7 +50,7 @@ fun HomeScreen(onFiles: () -> Unit, onSettings: () -> Unit) {
         actions = {
             IconButton(onClick = onSettings) {
                 BadgedBox(badge = { if (update != null) Badge() }) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Налаштування")
+                    Icon(Icons.Filled.SettingsIcon, contentDescription = "Налаштування")
                 }
             }
         }
@@ -72,7 +75,7 @@ private fun StatusCard() {
     val isRunning by PcBridge.isRunning.collectAsState()
     val isReady by PcBridge.isReady.collectAsState()
     val route by PcBridge.route.collectAsState()
-    val needsTailscale by PcBridge.needsTailscale.collectAsState()
+    val problem by PcBridge.problem.collectAsState()
     val colors = MaterialTheme.colorScheme
 
     Card(
@@ -101,7 +104,11 @@ private fun StatusCard() {
                 Column {
                     Text(pcName ?: "Комп'ютер ще не додано", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = if (isReady) "На зв'язку · $route" else status,
+                        text = when {
+                            isReady -> "На зв'язку · $route"
+                            problem != null -> "Немає зв'язку"
+                            else -> status
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -114,12 +121,7 @@ private fun StatusCard() {
                     )
                 }
             }
-            if (needsTailscale) {
-                FilledTonalButton(
-                    onClick = { Tailscale.openIntent(context)?.let(context::startActivity) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Увімкнути Tailscale") }
-            }
+            if (!isReady) problem?.let { ProblemHelp(it) }
             if (pcName != null) {
                 val modifier = Modifier.fillMaxWidth().height(56.dp)
                 if (isRunning) {
@@ -134,6 +136,39 @@ private fun StatusCard() {
             }
         }
     }
+}
+
+/** Причина простими словами і одна кнопка, яка її виправляє. */
+@Composable
+private fun ProblemHelp(problem: PcProblem) {
+    val context = LocalContext.current
+    val text: String
+    val button: String
+    val fix: () -> Unit
+    when (problem) {
+        PcProblem.NO_NETWORK -> {
+            text = "Телефон без мережі. Увімкніть Wi-Fi або мобільний інтернет."
+            button = "Відкрити Wi-Fi"
+            fix = { context.startActivity(Intent(Settings.Panel.ACTION_WIFI)) }
+        }
+        PcProblem.TAILSCALE_OFF -> {
+            text = "Поруч комп'ютера немає, а Tailscale вимкнено. Якщо ви не вдома, увімкніть його."
+            button = "Увімкнути Tailscale"
+            fix = { Tailscale.openIntent(context)?.let(context::startActivity) }
+        }
+        PcProblem.NOT_FOUND -> {
+            text = "Комп'ютер не відповідає. Перевірте, що він увімкнений, а в острівці підключено телефон."
+            button = "Спробувати зараз"
+            fix = { PcBridge.retry() }
+        }
+        PcProblem.NOT_PAIRED -> {
+            text = "Комп'ютер більше не знає цей телефон. Його треба додати ще раз."
+            button = "Додати знову"
+            fix = { PcBridge.forget(context) }
+        }
+    }
+    Text(text, style = MaterialTheme.typography.bodyMedium)
+    FilledTonalButton(onClick = fix, modifier = Modifier.fillMaxWidth()) { Text(button) }
 }
 
 @Composable
@@ -238,8 +273,8 @@ private fun AddPc() {
             searching = false
             found = result
             if (result.isEmpty()) {
-                hint = "Комп'ютер не знайдено. Перевірте, що на ньому натиснуто «Додати телефон» " +
-                    "і що обидва пристрої в одній мережі."
+                hint = "Комп'ютер не знайдено. Перевірте, що в острівці підключено телефон " +
+                    "і що обидва пристрої в одній домашній мережі, не гостьовій."
             }
             // Єдиний комп'ютер вибирати зі списку зайве: користувач однаково звіряє код
             result.singleOrNull()?.let { PcBridge.pair(context, it.address) }
@@ -252,7 +287,8 @@ private fun AddPc() {
     ) { search() }
 
     Text(
-        "1. На комп'ютері відкрийте острівець → «Телефон» → «Додати телефон».\n2. Натисніть кнопку нижче.",
+        if (searching) "Погляньте на комп'ютер: острівець запитає, чи додати цей телефон. Натисніть там «Додати телефон»."
+        else "Натисніть кнопку, а потім підтвердьте телефон на комп'ютері.",
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.padding(horizontal = 8.dp)
     )

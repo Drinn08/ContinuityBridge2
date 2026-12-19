@@ -3,6 +3,7 @@ package com.ecosystem.continuity.pc
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
@@ -388,11 +389,12 @@ class PcConnection(
                 if (channel != null) {
                     retryMs = MIN_RETRY_MS
                     mayStartTailscale = true
-                    PcBridge.needsTailscale.value = false
+                    PcBridge.problem.value = null
                     runSession(channel)
                 }
             } catch (e: DeniedException) {
-                show("${pc.name} більше не знає цей телефон. Забудьте комп'ютер і додайте його знову")
+                PcBridge.problem.value = PcProblem.NOT_PAIRED
+                show("${pc.name} більше не знає цей телефон. Додайте його знову")
                 return
             } catch (e: IOException) {
                 Log.i(TAG, "Connection closed", e)
@@ -407,10 +409,15 @@ class PcConnection(
                 mayStartTailscale = false
                 if (startTailscale()) continue
             }
-            val askForTailscale = tailscaleIsOff && Tailscale.openIntent(context) != null
-            PcBridge.needsTailscale.value = askForTailscale
+            val online = context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+            val problem = when {
+                !online -> PcProblem.NO_NETWORK
+                tailscaleIsOff && Tailscale.openIntent(context) != null -> PcProblem.TAILSCALE_OFF
+                else -> PcProblem.NOT_FOUND
+            }
+            PcBridge.problem.value = problem
             show(
-                if (askForTailscale) "${pc.name} поруч не знайдено. Якщо ви не вдома, увімкніть Tailscale"
+                if (problem == PcProblem.TAILSCALE_OFF) "${pc.name} поруч не знайдено. Якщо ви не вдома, увімкніть Tailscale"
                 else "Немає зв'язку з ${pc.name}. Повтор через ${retryMs / 1000} с"
             )
             val networkChanged = withTimeoutOrNull(retryMs) { wake.receive() } != null
