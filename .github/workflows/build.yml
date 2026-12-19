@@ -19,7 +19,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
@@ -40,9 +40,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle testDebugUnitTest assembleDebug 2>&1 | tee build.log || {
+          build() { gradle testDebugUnitTest assembleDebug 2>&1 | tee build.log; }
+          # Друга спроба лише тоді, коли не завантажилися бібліотеки
+          build || { grep -q "Could not GET" build.log && sleep 60 && build; } || {
             # Помилки видно одразу на сторінці збірки
-            grep -E "^e: |FAILED|error:" build.log | head -8 | sed "s/^/::error::/"
+            grep -E "^e: |FAILED|error:|went wrong|Could not GET" build.log | head -8 | sed "s/^/::error::/"
             exit 1
           }
 
