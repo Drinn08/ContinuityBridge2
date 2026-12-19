@@ -3,6 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Щоб бачити Tailscale і просити його ввімкнутися -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
 
     <!-- Вікно вхідного дзвінка на комп'ютері -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -56,6 +62,18 @@
             android:name=".pc.PcBridgeService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Плитка «Підключити» у шторці -->
+        <service
+            android:name=".pc.PcTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_link"
+            android:label="Комп'ютер"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Служба перехоплення сповіщень -->
         <service

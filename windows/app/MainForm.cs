@@ -208,7 +208,7 @@ namespace ContinuityBridge
                 (addresses.Count > 0 ? string.Join(" або ", addresses) : "немає мережі");
             addPhone.Enabled = server != null && !pairingAllowed;
             addPhone.Text = pairingAllowed
-                ? "Введіть адресу на телефоні (" + PairingMinutes + " хвилини)..."
+                ? "На телефоні натисніть «Знайти комп'ютер» (" + PairingMinutes + " хв)..."
                 : "Додати телефон";
             sendFiles.Enabled = sendClipboard.Enabled = ready.Length > 0;
         }
@@ -358,6 +358,9 @@ namespace ContinuityBridge
                 catch (Exception e) { TransferChanged("Не вдалося надіслати команду: " + e.Message); }
             });
         }
+
+        /// <summary>Заряд показує острівець, у цьому вікні для нього місця немає.</summary>
+        public void BatteryChanged(PhoneSession phone, int percent, bool charging) { }
 
         public void LockRequested() { OnWindow(() => LockWorkStation()); }
 

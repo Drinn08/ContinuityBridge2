@@ -5,7 +5,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using System.Web.Script.Serialization;
 
 namespace ContinuityBridge
 {
@@ -36,8 +35,7 @@ namespace ContinuityBridge
             {
                 try
                 {
-                    phones = new JavaScriptSerializer().Deserialize<List<PairedPhone>>(
-                        File.ReadAllText(devicesFile)) ?? phones;
+                    phones = Json.Read<List<PairedPhone>>(File.ReadAllText(devicesFile)) ?? phones;
                 }
                 catch (ArgumentException) { }
             }
@@ -83,7 +81,7 @@ namespace ContinuityBridge
         private void Save()
         {
             string temporary = devicesFile + ".tmp";
-            File.WriteAllText(temporary, new JavaScriptSerializer().Serialize(phones), Encoding.UTF8);
+            File.WriteAllText(temporary, Json.Write(phones), Encoding.UTF8);
             if (File.Exists(devicesFile)) File.Replace(temporary, devicesFile, null);
             else File.Move(temporary, devicesFile);
         }

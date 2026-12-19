@@ -17,6 +17,7 @@ internal static class SelfTest
         public string Folder, Code, Text, Notification, Call;
         public volatile bool Allowed, Accept = true;
         public int Locks;
+        public string Battery;
         public string DownloadFolder { get { return Folder; } }
         public bool PairingAllowed { get { return Allowed; } }
         public bool ConfirmPairing(string name, string code) { Code = code; return Accept; }
@@ -25,6 +26,7 @@ internal static class SelfTest
         public void LockRequested() { Interlocked.Increment(ref Locks); }
         public void TransferChanged(string text) { }
         public void NotificationReceived(string title, string text) { Notification = title + "|" + text; }
+        public void BatteryChanged(PhoneSession phone, int percent, bool charging) { Battery = percent + "|" + charging; }
         public void CallChanged(PhoneSession phone, string state, string caller) { Call = state + "|" + caller; }
     }
 
@@ -38,6 +40,24 @@ internal static class SelfTest
             Pairing.SameBytes(Pairing.Hash(certificate.GetRawCertData()), server.Store.CertificateHash));
         tls.AuthenticateAsClient("pc", null, SslProtocols.Tls12, false);
         return new FrameChannel(tls) { ReadLimit = FrameChannel.MaxFrame };
+    }
+
+    /// <summary>Шукає комп'ютер так, як це робить телефон. null, якщо відповіді немає.</summary>
+    private static Message Find(string certificateHash)
+    {
+        using (var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+        {
+            udp.Client.ReceiveTimeout = 700;
+            byte[] request = FrameChannel.Encode(new Message(MessageType.Discover) { text = certificateHash });
+            udp.Send(request, request.Length, new IPEndPoint(IPAddress.Loopback, server.Port));
+            var from = new IPEndPoint(IPAddress.Any, 0);
+            try
+            {
+                byte[] answer = udp.Receive(ref from);
+                return FrameChannel.Decode(answer, 0, answer.Length);
+            }
+            catch (SocketException) { return null; }
+        }
     }
 
     private static void Check(bool condition, string what)
@@ -107,7 +127,17 @@ internal static class SelfTest
         StartPair(Pairing.Hash(nonce), nonce, out pcNonce);
         Check(pcNonce == null, "без дозволу новий телефон відхилено");
 
+        string own = Convert.ToBase64String(server.Store.CertificateHash);
+        Message found = Find(own);
+        Check(found != null && found.type == MessageType.Found && found.text == own &&
+            found.name == Environment.MachineName, "знайомий телефон знаходить комп'ютер у мережі");
+        Check(Find("") == null, "без дозволу комп'ютер новим телефонам не показується");
+        Check(Find(Convert.ToBase64String(ones)) == null, "на пошук чужого комп'ютера не відповідаємо");
+        Check(!Discovery.IsNearby(IPAddress.Parse("8.8.8.8")) && Discovery.IsNearby(IPAddress.Parse("192.168.1.5")) &&
+            Discovery.IsNearby(IPAddress.Parse("100.100.1.1")), "запити з інтернету відкинуто");
+
         host.Allowed = true;
+        Check(Find("") != null, "під час додавання новий телефон знаходить комп'ютер");
         Check(Closed(StartPair(Pairing.Hash(ones), nonce, out pcNonce)) && host.Code == null,
             "підмінене число відхилено до показу коду");
 
@@ -148,6 +178,8 @@ internal static class SelfTest
 
         phone.Write(new Message(MessageType.Notification) { name = "Telegram • Оля", text = "Привіт" });
         Check(WaitFor(() => host.Notification == "Telegram • Оля|Привіт"), "сповіщення з телефону");
+        phone.Write(new Message(MessageType.Battery) { size = 87, text = "CHARGING" });
+        Check(WaitFor(() => host.Battery == "87|True"), "заряд телефону");
         phone.Write(new Message(MessageType.Call) { name = "Мама", text = CallState.Ringing });
         Check(WaitFor(() => host.Call == "RINGING|Мама"), "вхідний дзвінок");
         server.ReadySessions[0].SendCommand(MessageType.CallAnswer);

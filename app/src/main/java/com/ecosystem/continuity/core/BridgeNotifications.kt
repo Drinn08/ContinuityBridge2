@@ -32,15 +32,24 @@ class BridgeNotifications(
         )
     }
 
-    fun buildStatus(text: String): Notification =
+    fun buildStatus(
+        text: String, actions: List<Notification.Action> = emptyList(), ongoing: Boolean = true
+    ): Notification =
         Notification.Builder(context, STATUS_CHANNEL)
             .setContentTitle(title)
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setOngoing(true)
+            .setOngoing(ongoing)
+            .setOnlyAlertOnce(true)
+            .apply { actions.forEach { addAction(it) } }
             .build()
 
-    fun showStatus(text: String) = manager.notify(statusId, buildStatus(text))
+    fun showStatus(text: String) = showStatus(text, emptyList())
+
+    fun showStatus(text: String, actions: List<Notification.Action>, ongoing: Boolean = true) =
+        manager.notify(statusId, buildStatus(text, actions, ongoing))
+
+    fun hide() = manager.cancel(statusId)
 
     fun showMirrored(packet: EcosystemPacket) {
         val notification = Notification.Builder(context, MIRROR_CHANNEL)

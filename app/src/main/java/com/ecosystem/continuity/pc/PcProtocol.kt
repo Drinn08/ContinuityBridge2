@@ -22,6 +22,9 @@ object PcMessageType {
     const val READY = "READY"
     const val DENIED = "DENIED"
     const val PING = "PING"
+
+    /** Заряд телефону: size — відсотки, text — CHARGING, якщо заряджається. */
+    const val BATTERY = "BATTERY"
     const val CLIPBOARD = "CLIPBOARD"
     const val LOCK = "LOCK"
     const val NOTIFICATION = "NOTIFICATION"
@@ -34,6 +37,10 @@ object PcMessageType {
     const val FILE_CANCEL = "FILE_CANCEL"
     const val FILE_DONE = "FILE_DONE"
     const val FILE_FAILED = "FILE_FAILED"
+
+    // Пошук у домашній мережі, окремі пакети UDP. text — хеш сертифіката комп'ютера
+    const val DISCOVER = "DISCOVER"
+    const val FOUND = "FOUND"
 }
 
 /** Повідомлення JSON. Назви полів є частиною протоколу. */
@@ -47,6 +54,20 @@ data class PcMessage(
     val size: Long = 0,
     val items: List<String> = emptyList()
 )
+
+/** Повідомлення як байти JSON, однаково для з'єднання і для пошуку. */
+object PcMessageCodec {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encode(message: PcMessage): ByteArray = json.encodeToString(message).toByteArray(Charsets.UTF_8)
+
+    fun decode(data: ByteArray, offset: Int, length: Int): PcMessage =
+        try {
+            json.decodeFromString<PcMessage>(String(data, offset, length, Charsets.UTF_8))
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Bad message", e)
+        }
+}
 
 sealed interface PcFrame
 class MessageFrame(val message: PcMessage) : PcFrame
@@ -62,13 +83,12 @@ class PcChannel(input: InputStream, private val output: OutputStream) {
         private const val MAX_FRAME = 1024 * 1024
         private const val KIND_MESSAGE: Byte = 1
         private const val KIND_CHUNK: Byte = 2
-        private val json = Json { ignoreUnknownKeys = true }
     }
 
     private val input = DataInputStream(input)
 
     fun write(message: PcMessage) {
-        val bytes = json.encodeToString(message).toByteArray(Charsets.UTF_8)
+        val bytes = PcMessageCodec.encode(message)
         if (bytes.size + 1 > MAX_FRAME) throw MessageTooLargeException()
         writeFrame(ByteBuffer.allocate(5 + bytes.size).putInt(1 + bytes.size).put(KIND_MESSAGE).put(bytes))
     }
@@ -90,7 +110,7 @@ class PcChannel(input: InputStream, private val output: OutputStream) {
         if (length !in 1..MAX_FRAME) throw IOException("Bad frame length")
         val body = ByteArray(length).also(input::readFully)
         return when {
-            body[0] == KIND_MESSAGE -> MessageFrame(parse(String(body, 1, length - 1, Charsets.UTF_8)))
+            body[0] == KIND_MESSAGE -> MessageFrame(PcMessageCodec.decode(body, 1, length - 1))
             body[0] == KIND_CHUNK && length >= 5 ->
                 ChunkFrame(ByteBuffer.wrap(body, 1, 4).int, body.copyOfRange(5, length))
             else -> throw IOException("Unknown frame")
@@ -99,13 +119,6 @@ class PcChannel(input: InputStream, private val output: OutputStream) {
 
     fun readMessage(): PcMessage =
         (read() as? MessageFrame)?.message ?: throw IOException("Expected a message")
-
-    private fun parse(text: String): PcMessage =
-        try {
-            json.decodeFromString(text)
-        } catch (e: IllegalArgumentException) {
-            throw IOException("Bad message", e)
-        }
 }
 
 class MessageTooLargeException : IOException("Message is too large")

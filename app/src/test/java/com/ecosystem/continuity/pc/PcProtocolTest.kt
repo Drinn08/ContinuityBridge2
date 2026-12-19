@@ -50,4 +50,20 @@ class PcProtocolTest {
     fun rejectsHugeFrame() {
         reader(ByteBuffer.allocate(4).putInt(Int.MAX_VALUE).array()).read()
     }
+
+    @Test
+    fun recognizesTailscaleAddresses() {
+        assertEquals(true, Tailscale.isAddress("100.64.0.1"))
+        assertEquals(true, Tailscale.isAddress("100.127.255.254"))
+        assertEquals(false, Tailscale.isAddress("100.128.0.1"))
+        assertEquals(false, Tailscale.isAddress("192.168.0.10"))
+        assertEquals(false, Tailscale.isAddress("my-pc"))
+    }
+
+    @Test
+    fun discoveryMessageSurvivesRoundTrip() {
+        val message = PcMessage(PcMessageType.DISCOVER, text = "AbC+/=")
+        val bytes = PcMessageCodec.encode(message)
+        assertEquals(message, PcMessageCodec.decode(bytes, 0, bytes.size))
+    }
 }

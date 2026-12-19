@@ -22,6 +22,7 @@ namespace ContinuityBridge
         void NotificationReceived(string title, string text);
         void CallChanged(PhoneSession phone, string state, string caller);
         void TransferChanged(string text);
+        void BatteryChanged(PhoneSession phone, int percent, bool charging);
     }
 
     /// <summary>Одне з'єднання з телефоном: перевірка, а потім обмін повідомленнями й файлами.</summary>
@@ -161,6 +162,10 @@ namespace ContinuityBridge
             {
                 case MessageType.Ping:
                     channel.Write(new Message(MessageType.Ping));
+                    break;
+                case MessageType.Battery:
+                    if (message.size >= 0 && message.size <= 100)
+                        server.Host.BatteryChanged(this, (int)message.size, message.text == "CHARGING");
                     break;
                 case MessageType.Clipboard:
                     if (!string.IsNullOrEmpty(message.text)) server.Host.ClipboardReceived(message.text);

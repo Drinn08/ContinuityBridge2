@@ -19,6 +19,9 @@ object PcBridge {
     val transfer = MutableStateFlow("")
     val pairingRequest = MutableStateFlow<PcPairingRequest?>(null)
 
+    /** Удома комп'ютера немає, а Tailscale вимкнений і сам не ввімкнувся. */
+    val needsTailscale = MutableStateFlow(false)
+
     private var connection: PcConnection? = null
 
     fun loadSaved(context: Context) {
@@ -62,6 +65,7 @@ object PcBridge {
         isRunning.value = false
         isReady.value = false
         pairingRequest.value = null
+        needsTailscale.value = false
         status.value = STATUS_OFF
     }
 }

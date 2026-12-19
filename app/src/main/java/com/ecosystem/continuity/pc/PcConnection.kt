@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -48,6 +49,12 @@ class PcConnection(
         const val MIN_RETRY_MS = 2_000L
         const val MAX_RETRY_MS = 30_000L
         const val MAX_NOTIFICATION_LENGTH = 500
+        const val MAX_ADDRESSES = 8
+        const val DISCOVERY_MS = 3_000L
+
+        /** Фора домашній мережі: вона швидша за Tailscale. */
+        const val TAILSCALE_DELAY_MS = 800L
+        const val TAILSCALE_START_MS = 10_000L
     }
 
     /** Комп'ютер відповів, але не приймає цей телефон. */
@@ -63,6 +70,8 @@ class PcConnection(
     private val outgoing = ConcurrentHashMap<Int, String>()
     private val nextFileId = AtomicInteger()
 
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
     private var job: Job? = null
     private var pairingAnswer: CompletableDeferred<Boolean>? = null
     @Volatile private var transport: PcTransport? = null
@@ -76,6 +85,11 @@ class PcConnection(
 
     fun pair(address: String) = restart {
         if (addPc(address)) connectLoop()
+    }
+
+    /** Мережа змінилася: повторити спробу, не чекаючи паузи. */
+    fun retryNow() {
+        wake.trySend(Unit)
     }
 
     fun stop() {
@@ -109,6 +123,12 @@ class PcConnection(
 
     fun sendCall(state: String, caller: String) = send(quiet = true) {
         it.write(PcMessage(PcMessageType.CALL, name = caller, text = state))
+    }
+
+    fun sendBattery(percent: Int, charging: Boolean) = send(quiet = true) {
+        it.write(
+            PcMessage(PcMessageType.BATTERY, text = if (charging) "CHARGING" else "", size = percent.toLong())
+        )
     }
 
     fun sendFiles(uris: List<Uri>) = send { channel ->
@@ -225,6 +245,8 @@ class PcConnection(
 
     private suspend fun connectLoop() {
         var retryMs = MIN_RETRY_MS
+        // Tailscale вмикаємо раз на обрив зв'язку: якщо його вимкнули навмисно, не сперечаємося
+        var mayStartTailscale = true
         while (coroutineContext.isActive) {
             val pc = store.load()
             if (pc == null) {
@@ -236,6 +258,8 @@ class PcConnection(
                 val channel = open(pc)
                 if (channel != null) {
                     retryMs = MIN_RETRY_MS
+                    mayStartTailscale = true
+                    PcBridge.needsTailscale.value = false
                     runSession(channel)
                 }
             } catch (e: DeniedException) {
@@ -249,37 +273,103 @@ class PcConnection(
                 transport?.close()
             }
             coroutineContext.ensureActive()
-            show("Немає зв'язку з ${pc.name}. Повтор через ${retryMs / 1000} с")
-            delay(retryMs)
-            retryMs = (retryMs * 2).coerceAtMost(MAX_RETRY_MS)
+            val tailscaleIsOff = pc.addresses.any(Tailscale::isAddress) && !Tailscale.isActive()
+            if (tailscaleIsOff && mayStartTailscale) {
+                mayStartTailscale = false
+                if (startTailscale()) continue
+            }
+            val askForTailscale = tailscaleIsOff && Tailscale.openIntent(context) != null
+            PcBridge.needsTailscale.value = askForTailscale
+            show(
+                if (askForTailscale) "${pc.name} поруч не знайдено. Якщо ви не вдома, увімкніть Tailscale"
+                else "Немає зв'язку з ${pc.name}. Повтор через ${retryMs / 1000} с"
+            )
+            val networkChanged = withTimeoutOrNull(retryMs) { wake.receive() } != null
+            retryMs = if (networkChanged) MIN_RETRY_MS else (retryMs * 2).coerceAtMost(MAX_RETRY_MS)
         }
     }
 
-    /** Пробує всі відомі адреси: вдома спрацює локальна, поза домом — Tailscale. */
-    private suspend fun open(pc: SavedPc): PcChannel? {
-        for (address in pc.addresses) {
-            coroutineContext.ensureActive()
-            try {
-                val link = PcTransport.connect(address, PairingCrypto.decode(pc.certificateHash))
-                transport = link
-                coroutineContext.ensureActive()
-                link.channel.write(PcMessage(PcMessageType.AUTH, deviceId = pc.deviceId, text = pc.token))
-                val answer = link.channel.expect(PcMessageType.READY)
-                link.readTimeoutMs = READ_TIMEOUT_MS
+    private suspend fun startTailscale(): Boolean {
+        if (Tailscale.openIntent(context) == null) return false
+        show("Вмикаю Tailscale...")
+        Tailscale.requestConnect(context)
+        return withTimeoutOrNull(TAILSCALE_START_MS) {
+            while (!Tailscale.isActive()) delay(500)
+            true
+        } == true
+    }
 
-                // Адреса, що спрацювала, першою; нові адреси комп'ютера запам'ятовуємо
-                val addresses = (listOf(address) + answer.items + pc.addresses).distinct().take(8)
-                if (addresses != pc.addresses) store.save(pc.copy(name = answer.name, addresses = addresses))
-                show("Підключено: ${answer.name}")
-                return link.channel
-            } catch (e: DeniedException) {
-                throw e
-            } catch (e: IOException) {
-                Log.i(TAG, "No answer from a saved address", e)
-                transport?.close()
+    /**
+     * Пробує всі шляхи водночас: збережені домашні адреси, пошук у мережі
+     * (адреса могла змінитися) і трохи згодом Tailscale.
+     */
+    private suspend fun open(pc: SavedPc): PcChannel? {
+        // Старі сигнали про зміну мережі вже не потрібні: саме її зараз і пробуємо
+        wake.tryReceive()
+        val race = Race(PairingCrypto.decode(pc.certificateHash))
+        for (address in pc.addresses) {
+            race.enter(if (Tailscale.isAddress(address)) TAILSCALE_DELAY_MS else 0) { address }
+        }
+        race.enter(0) {
+            PcDiscovery.find(pc.certificateHash, DISCOVERY_MS).firstOrNull()?.address
+                ?.takeIf { it !in pc.addresses }
+        }
+        val (address, link) = race.result() ?: return null
+        transport = link
+        coroutineContext.ensureActive()
+        link.channel.write(PcMessage(PcMessageType.AUTH, deviceId = pc.deviceId, text = pc.token))
+        val answer = link.channel.expect(PcMessageType.READY)
+        link.readTimeoutMs = READ_TIMEOUT_MS
+
+        // Нові адреси комп'ютера запам'ятовуємо, найсвіжіші першими
+        val addresses = (listOf(address) + answer.items + pc.addresses).distinct().take(MAX_ADDRESSES)
+        if (addresses != pc.addresses) store.save(pc.copy(name = answer.name, addresses = addresses))
+        show("Підключено: ${answer.name}")
+        return link.channel
+    }
+
+    /** Змагання адрес: перша, що відповіла з правильним сертифікатом, перемагає, решта закривається. */
+    private inner class Race(private val certificateHash: ByteArray) {
+        private val winner = CompletableDeferred<Pair<String, PcTransport>?>()
+
+        // Одиниця — за самих організаторів: поки додаємо учасників, змагання не скінчиться
+        private val running = AtomicInteger(1)
+
+        fun enter(delayMs: Long, findAddress: () -> String?) {
+            running.incrementAndGet()
+            scope.launch {
+                try {
+                    delay(delayMs)
+                    val address = if (winner.isCompleted) null else findAddress()
+                    if (address != null && !winner.isCompleted) {
+                        val link = PcTransport.connect(address, certificateHash)
+                        if (!winner.complete(address to link)) link.close()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.i(TAG, "No answer from an address", e)
+                } finally {
+                    leave()
+                }
             }
         }
-        return null
+
+        private fun leave() {
+            if (running.decrementAndGet() == 0) winner.complete(null)
+        }
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        suspend fun result(): Pair<String, PcTransport>? {
+            leave()
+            try {
+                return winner.await()
+            } catch (e: CancellationException) {
+                // Нас зупинили: переможця, якщо він устиг з'явитися, вже ніхто не забере
+                if (!winner.complete(null)) winner.getCompleted()?.second?.close()
+                throw e
+            }
+        }
     }
 
     private suspend fun runSession(channel: PcChannel) {

@@ -15,6 +15,8 @@ namespace ContinuityBridge
         private const int MaxSessions = 16;
 
         private readonly TcpListener listener;
+        private readonly IPAddress address;
+        private Discovery discovery;
         private readonly List<PhoneSession> sessions = new List<PhoneSession>();
         private volatile bool stopped;
 
@@ -26,6 +28,7 @@ namespace ContinuityBridge
         {
             Store = store;
             Host = host;
+            this.address = address;
             listener = new TcpListener(address, port);
         }
 
@@ -33,12 +36,16 @@ namespace ContinuityBridge
         {
             listener.Start();
             new Thread(AcceptLoop) { IsBackground = true, Name = "Accept" }.Start();
+            // Без пошуку теж можна: телефон пам'ятає адреси
+            try { discovery = new Discovery(this, address, Port); }
+            catch (SocketException) { }
         }
 
         public void Stop()
         {
             stopped = true;
             listener.Stop();
+            if (discovery != null) discovery.Stop();
             DisconnectAll();
         }
 

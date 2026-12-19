@@ -4,7 +4,6 @@ using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Web.Script.Serialization;
 
 namespace ContinuityBridge
 {
@@ -20,6 +19,8 @@ namespace ContinuityBridge
         public const string Ready = "READY";
         public const string Denied = "DENIED";
         public const string Ping = "PING";
+        /// <summary>Заряд телефону: size — відсотки, text — CHARGING, якщо заряджається.</summary>
+        public const string Battery = "BATTERY";
         public const string Clipboard = "CLIPBOARD";
         public const string Lock = "LOCK";
         public const string Notification = "NOTIFICATION";
@@ -32,6 +33,9 @@ namespace ContinuityBridge
         public const string FileCancel = "FILE_CANCEL";
         public const string FileDone = "FILE_DONE";
         public const string FileFailed = "FILE_FAILED";
+        // Пошук у домашній мережі, окремі пакети UDP. text — хеш сертифіката комп'ютера
+        public const string Discover = "DISCOVER";
+        public const string Found = "FOUND";
     }
 
     /// <summary>Стани дзвінка. Мають збігатися з PcCallState у застосунку для Android.</summary>
@@ -95,8 +99,7 @@ namespace ContinuityBridge
 
         public void Write(Message message)
         {
-            byte[] json = Encoding.UTF8.GetBytes(
-                new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(message));
+            byte[] json = Encode(message);
             if (json.Length + 1 > MaxFrame) throw new InvalidDataException("Message is too large");
             WriteFrame(KindMessage, json, json.Length, new byte[0]);
         }
@@ -126,7 +129,7 @@ namespace ContinuityBridge
             if (length < 1 || length > ReadLimit) throw new InvalidDataException("Bad frame length");
             byte[] body = ReadExactly(length);
             if (body[0] == KindMessage)
-                return new Frame { Message = Parse(Encoding.UTF8.GetString(body, 1, length - 1)) };
+                return new Frame { Message = Decode(body, 1, length - 1) };
             if (body[0] == KindChunk && length >= 5)
             {
                 byte[] data = new byte[length - 5];
@@ -140,11 +143,13 @@ namespace ContinuityBridge
             throw new InvalidDataException("Unknown frame");
         }
 
-        private static Message Parse(string json)
+        public static byte[] Encode(Message message) { return Encoding.UTF8.GetBytes(Json.Write(message)); }
+
+        public static Message Decode(byte[] data, int offset, int count)
         {
             try
             {
-                var message = new JavaScriptSerializer().Deserialize<Message>(json);
+                var message = Json.Read<Message>(Encoding.UTF8.GetString(data, offset, count));
                 if (message != null) return message;
             }
             catch (ArgumentException) { }

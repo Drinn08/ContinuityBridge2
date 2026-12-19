@@ -1,6 +1,9 @@
 package com.ecosystem.continuity.ui
 
 import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,8 +16,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.ecosystem.continuity.R
 import com.ecosystem.continuity.pc.CallMonitor
+import com.ecosystem.continuity.pc.FoundPc
 import com.ecosystem.continuity.pc.PcBridge
+import com.ecosystem.continuity.pc.PcDiscovery
+import com.ecosystem.continuity.pc.PcTileService
+import com.ecosystem.continuity.pc.Tailscale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val SEARCH_ATTEMPTS = 6
+private const val SEARCH_STEP_MS = 1_500L
 
 /** Зв'язок з програмою на комп'ютері. */
 @Composable
@@ -47,34 +61,116 @@ fun PcScreen() {
     }
 }
 
+/** Телефон сам знаходить комп'ютер у домашній мережі. Адреса вручну лишається про запас. */
 @Composable
 private fun AddPc() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf("") }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(emptyList<FoundPc>()) }
+    var hint by remember { mutableStateOf("") }
+
+    fun search() {
+        if (searching) return
+        searching = true
+        hint = ""
+        scope.launch {
+            var result = emptyList<FoundPc>()
+            for (attempt in 1..SEARCH_ATTEMPTS) {
+                result = withContext(Dispatchers.IO) { PcDiscovery.find("", SEARCH_STEP_MS) }
+                if (result.isNotEmpty()) break
+            }
+            searching = false
+            found = result
+            if (result.isEmpty()) {
+                hint = "Комп'ютер не знайдено. Перевірте, що на ньому натиснуто «Додати телефон» " +
+                    "і що обидва пристрої в одній мережі."
+            }
+            // Єдиний комп'ютер вибирати зі списку зайве: користувач однаково звіряє код
+            result.singleOrNull()?.let { PcBridge.pair(context, it.address) }
+        }
+    }
+
     // Без дозволу на сповіщення з'єднання теж працює, тому відповідь не перевіряємо
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { PcBridge.pair(context, address) }
+    ) { search() }
 
-    Text("Запустіть Continuity Bridge на комп'ютері, натисніть «Додати телефон» і введіть адресу з його вікна.")
-    OutlinedTextField(
-        value = address,
-        onValueChange = { address = it },
-        label = { Text("Адреса комп'ютера, наприклад 192.168.0.10") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth()
-    )
+    Text("На комп'ютері натисніть «Додати телефон», потім тут «Знайти комп'ютер».")
     Button(
         onClick = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
-                PcBridge.pair(context, address)
+                search()
             }
         },
-        enabled = address.isNotBlank(),
+        enabled = !searching,
         modifier = Modifier.fillMaxWidth()
-    ) { Text("З'єднати з комп'ютером") }
+    ) { Text(if (searching) "Шукаю..." else "Знайти комп'ютер") }
+
+    if (hint.isNotEmpty()) Text(text = hint, style = MaterialTheme.typography.bodyMedium)
+    if (found.size > 1) {
+        found.forEach { pc ->
+            OutlinedButton(
+                onClick = { PcBridge.pair(context, pc.address) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(pc.name) }
+        }
+    }
+
+    if (manual) {
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            label = { Text("Адреса з комп'ютера, наприклад 192.168.0.10") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            onClick = { PcBridge.pair(context, address) },
+            enabled = address.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("З'єднати за адресою") }
+    } else {
+        TextButton(onClick = { manual = true }) { Text("Ввести адресу вручну") }
+    }
+}
+
+/** Пропонує додати плитку в шторку. До Android 13 її можна перетягнути туди лише вручну. */
+@Composable
+private fun AddTileButton() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            context.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                ComponentName(context, PcTileService::class.java),
+                "Комп'ютер",
+                Icon.createWithResource(context, R.drawable.ic_link),
+                context.mainExecutor
+            ) { result ->
+                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                    PcBridge.transfer.value = "Кнопка вже є у шторці"
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Додати кнопку в шторку") }
+}
+
+/** Показується, лише коли Tailscale не вдалося ввімкнути без користувача. */
+@Composable
+private fun TailscaleButton() {
+    val context = LocalContext.current
+    val needed by PcBridge.needsTailscale.collectAsState()
+    if (!needed) return
+    Button(
+        onClick = { Tailscale.openIntent(context)?.let(context::startActivity) },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Увімкнути Tailscale") }
 }
 
 @Composable
@@ -87,7 +183,9 @@ private fun PcActions(isRunning: Boolean, isReady: Boolean) {
     Button(
         onClick = { if (isRunning) PcBridge.disconnect(context) else PcBridge.connect(context) },
         modifier = Modifier.fillMaxWidth()
-    ) { Text(if (isRunning) "Відключитися" else "Підключитися") }
+    ) { Text(if (isRunning) "Відключити" else "Підключити") }
+
+    TailscaleButton()
 
     Button(
         onClick = { filePicker.launch(arrayOf("*/*")) },
@@ -111,6 +209,7 @@ private fun PcActions(isRunning: Boolean, isReady: Boolean) {
     ) { Text("Заблокувати комп'ютер") }
 
     ForwardingButtons()
+    AddTileButton()
 
     OutlinedButton(
         onClick = { PcBridge.forget(context) },
