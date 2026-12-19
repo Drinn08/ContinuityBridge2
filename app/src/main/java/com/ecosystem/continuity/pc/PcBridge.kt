@@ -23,6 +23,9 @@ object PcBridge {
     val isReady = MutableStateFlow(false)
     val pcName = MutableStateFlow<String?>(null)
     val transfer = MutableStateFlow("")
+
+    /** Яким шляхом з'єдналися: домашня мережа чи Tailscale. */
+    val route = MutableStateFlow("")
     val pairingRequest = MutableStateFlow<PcPairingRequest?>(null)
 
     /** Удома комп'ютера немає, а Tailscale вимкнений і сам не ввімкнувся. */

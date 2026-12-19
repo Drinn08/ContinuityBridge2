@@ -9,14 +9,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ecosystem.continuity.R
 import com.ecosystem.continuity.pc.PcBridge
 import com.ecosystem.continuity.pc.PcFileEntry
 import com.ecosystem.continuity.pc.PcFileError
@@ -77,18 +81,16 @@ fun PcFilesScreen(onClose: () -> Unit) {
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { back() }) { Text("‹ Назад") }
-            Text(
-                text = if (path.isEmpty()) "Файли ПК" else path.replace("/", " › "),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { attempt++ }) { Text("Оновити") }
-        }
+    Page(
+        title = if (path.isEmpty()) "Файли ПК" else path.replace("/", " › "),
+        onBack = { back() },
+        actions = {
+            IconButton(onClick = { attempt++ }) { Icon(Icons.Filled.Refresh, contentDescription = "Оновити") }
+        },
+        scroll = false
+    ) {
         if (path.isNotEmpty()) {
-            Button(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Покласти файли в цю папку")
             }
         }
@@ -122,7 +124,11 @@ private fun EntryRow(entry: PcFileEntry, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(if (entry.dir) "📁" else "📄")
+        Icon(
+            painterResource(if (entry.dir) R.drawable.ic_folder else R.drawable.ic_file),
+            contentDescription = null,
+            tint = if (entry.dir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(text = entry.label.ifEmpty { entry.name }, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!entry.dir) {

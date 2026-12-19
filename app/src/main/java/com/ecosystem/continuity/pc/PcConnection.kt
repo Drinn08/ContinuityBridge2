@@ -453,6 +453,7 @@ class PcConnection(
         // Нові адреси комп'ютера запам'ятовуємо, найсвіжіші першими
         val addresses = (listOf(address) + answer.items + pc.addresses).distinct().take(MAX_ADDRESSES)
         if (addresses != pc.addresses) store.save(pc.copy(name = answer.name, addresses = addresses))
+        PcBridge.route.value = if (Tailscale.isAddress(address)) "Tailscale" else "домашня мережа"
         show("Підключено: ${answer.name}")
         return link.channel
     }

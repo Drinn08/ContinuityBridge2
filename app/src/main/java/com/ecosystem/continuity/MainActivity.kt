@@ -4,11 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.Modifier
+import androidx.activity.enableEdgeToEdge
+import com.ecosystem.continuity.ui.ContinuityTheme
 import com.ecosystem.continuity.ui.MainScreen
 import com.ecosystem.continuity.update.AppUpdate
 import com.ecosystem.continuity.update.UpdateWorker
@@ -20,16 +17,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         UpdateWorker.schedule(this)
         // Після повороту екрана намір той самий, а оновлення вже запущено
         if (savedInstanceState != null || !updateFrom(intent)) AppUpdate.checkNow(quiet = true)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    MainScreen()
-                }
-            }
+            ContinuityTheme { MainScreen() }
         }
     }
 

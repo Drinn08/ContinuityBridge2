@@ -1,0 +1,317 @@
+package com.ecosystem.continuity.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.ecosystem.continuity.R
+import com.ecosystem.continuity.pc.FoundPc
+import com.ecosystem.continuity.pc.PcBridge
+import com.ecosystem.continuity.pc.PcDiscovery
+import com.ecosystem.continuity.pc.Tailscale
+import com.ecosystem.continuity.update.AppUpdate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val SEARCH_ATTEMPTS = 6
+private const val SEARCH_STEP_MS = 1_500L
+private val PROGRESS = Regex(" — (\\d+)%$")
+
+/** Головна: стан комп'ютера, одна велика кнопка і плитки дій. */
+@Composable
+fun HomeScreen(onFiles: () -> Unit, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val pcName by PcBridge.pcName.collectAsState()
+    val isReady by PcBridge.isReady.collectAsState()
+    val update by AppUpdate.available.collectAsState()
+
+    Page(
+        title = "Continuity Bridge",
+        actions = {
+            IconButton(onClick = onSettings) {
+                BadgedBox(badge = { if (update != null) Badge() }) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Налаштування")
+                }
+            }
+        }
+    ) {
+        UpdateBanner()
+        StatusCard()
+        if (pcName == null) {
+            AddPc()
+        } else {
+            PermissionBanner(onSettings)
+            Actions(context, isReady, onFiles)
+        }
+    }
+}
+
+@Composable
+private fun StatusCard() {
+    val context = LocalContext.current
+    val status by PcBridge.status.collectAsState()
+    val transfer by PcBridge.transfer.collectAsState()
+    val pcName by PcBridge.pcName.collectAsState()
+    val isRunning by PcBridge.isRunning.collectAsState()
+    val isReady by PcBridge.isReady.collectAsState()
+    val route by PcBridge.route.collectAsState()
+    val needsTailscale by PcBridge.needsTailscale.collectAsState()
+    val colors = MaterialTheme.colorScheme
+
+    Card(
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isReady) colors.primaryContainer else colors.surfaceContainerHigh
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp).animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isReady) colors.primary else colors.surfaceContainerHighest,
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_computer), null, modifier = Modifier.size(28.dp))
+                    }
+                }
+                Column {
+                    Text(pcName ?: "Комп'ютер ще не додано", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        text = if (isReady) "На зв'язку · $route" else status,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+            if (transfer.isNotEmpty()) {
+                Text(transfer, style = MaterialTheme.typography.bodyMedium)
+                PROGRESS.find(transfer)?.let { match ->
+                    LinearProgressIndicator(
+                        progress = { match.groupValues[1].toInt() / 100f }, modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            if (needsTailscale) {
+                FilledTonalButton(
+                    onClick = { Tailscale.openIntent(context)?.let(context::startActivity) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Увімкнути Tailscale") }
+            }
+            if (pcName != null) {
+                val modifier = Modifier.fillMaxWidth().height(56.dp)
+                if (isRunning) {
+                    OutlinedButton(onClick = { PcBridge.disconnect(context) }, modifier = modifier) {
+                        Text("Відключити", style = MaterialTheme.typography.titleMedium)
+                    }
+                } else {
+                    Button(onClick = { PcBridge.connect(context) }, modifier = modifier) {
+                        Text("Підключити", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Actions(context: Context, isReady: Boolean, onFiles: () -> Unit) {
+    val sharedFolder by PcBridge.sharedFolder.collectAsState()
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> if (uris.isNotEmpty()) PcBridge.sendFiles(uris) }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ActionTile("Файли ПК", R.drawable.ic_folder, isReady, Modifier.weight(1f), onFiles)
+        ActionTile("Надіслати файл", R.drawable.ic_upload, isReady, Modifier.weight(1f)) {
+            filePicker.launch(arrayOf("*/*"))
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ActionTile("Надіслати буфер", R.drawable.ic_clipboard, isReady, Modifier.weight(1f)) {
+            val text = context.clipboardText()
+            if (text.isNotBlank()) PcBridge.sendClipboard(text) else PcBridge.transfer.value = "У буфері немає тексту"
+        }
+        ActionTile("Заблокувати", R.drawable.ic_lock, isReady, Modifier.weight(1f)) { PcBridge.lockPc() }
+    }
+    // Працює і без зв'язку з комп'ютером: папка лежить на Google Диску
+    if (sharedFolder.isNotEmpty()) {
+        ActionTile("Спільна папка", R.drawable.ic_cloud, enabled = true, modifier = Modifier.fillMaxWidth()) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharedFolder)))
+        }
+    }
+}
+
+/** Одна підказка замість кількох кнопок. «Пізніше» ховає її назовсім: дозволи завжди є в налаштуваннях. */
+@Composable
+private fun PermissionBanner(onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val settings = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+    var hidden by remember { mutableStateOf(settings.getBoolean("permissions_later", false)) }
+    val missing by rememberOnResume { PcPermission.missing(it) }
+    if (hidden || missing.isEmpty()) return
+
+    Banner("Лишилося дати дозволи", "Щоб комп'ютер показував: " + missing.joinToString { it.short } + ".") {
+        TextButton(onClick = {
+            settings.edit().putBoolean("permissions_later", true).apply()
+            hidden = true
+        }) { Text("Пізніше") }
+        Button(onClick = onSettings) { Text("Налаштувати") }
+    }
+}
+
+@Composable
+private fun UpdateBanner() {
+    val context = LocalContext.current
+    val update by AppUpdate.available.collectAsState()
+    val status by AppUpdate.status.collectAsState()
+    val busy by AppUpdate.busy.collectAsState()
+    val info = update ?: return
+
+    Banner("Доступна версія ${info.versionName}", status) {
+        Button(onClick = { AppUpdate.install(context) }, enabled = !busy) { Text("Оновити") }
+    }
+}
+
+@Composable
+private fun Banner(title: String, text: String, buttons: @Composable RowScope.() -> Unit) {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                content = buttons
+            )
+        }
+    }
+}
+
+/** Телефон сам знаходить комп'ютер у домашній мережі. Адреса вручну лишається про запас. */
+@Composable
+private fun AddPc() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var address by rememberSaveable { mutableStateOf("") }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf(emptyList<FoundPc>()) }
+    var hint by remember { mutableStateOf("") }
+
+    fun search() {
+        if (searching) return
+        searching = true
+        hint = ""
+        scope.launch {
+            var result = emptyList<FoundPc>()
+            for (attempt in 1..SEARCH_ATTEMPTS) {
+                result = withContext(Dispatchers.IO) { PcDiscovery.find("", SEARCH_STEP_MS) }
+                if (result.isNotEmpty()) break
+            }
+            searching = false
+            found = result
+            if (result.isEmpty()) {
+                hint = "Комп'ютер не знайдено. Перевірте, що на ньому натиснуто «Додати телефон» " +
+                    "і що обидва пристрої в одній мережі."
+            }
+            // Єдиний комп'ютер вибирати зі списку зайве: користувач однаково звіряє код
+            result.singleOrNull()?.let { PcBridge.pair(context, it.address) }
+        }
+    }
+
+    // Без дозволу на сповіщення з'єднання теж працює, тому відповідь не перевіряємо
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { search() }
+
+    Text(
+        "1. На комп'ютері відкрийте острівець → «Телефон» → «Додати телефон».\n2. Натисніть кнопку нижче.",
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.padding(horizontal = 8.dp)
+    )
+    Button(
+        onClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                search()
+            }
+        },
+        enabled = !searching,
+        modifier = Modifier.fillMaxWidth().height(56.dp)
+    ) { Text(if (searching) "Шукаю..." else "Знайти комп'ютер", style = MaterialTheme.typography.titleMedium) }
+    if (searching) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+
+    if (hint.isNotEmpty()) Text(hint, modifier = Modifier.padding(horizontal = 8.dp))
+    if (found.size > 1) {
+        found.forEach { pc ->
+            FilledTonalButton(
+                onClick = { PcBridge.pair(context, pc.address) }, modifier = Modifier.fillMaxWidth()
+            ) { Text(pc.name) }
+        }
+    }
+
+    if (manual) {
+        OutlinedTextField(
+            value = address,
+            onValueChange = { address = it },
+            label = { Text("Адреса, наприклад 192.168.0.10") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FilledTonalButton(
+            onClick = { PcBridge.pair(context, address) },
+            enabled = address.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("З'єднати за адресою") }
+    } else {
+        TextButton(onClick = { manual = true }) { Text("Ввести адресу вручну") }
+    }
+}
+
+@Composable
+fun PcPairingDialog(code: String) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Додати комп'ютер?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = code, style = MaterialTheme.typography.displayMedium)
+                Text("Підтверджуйте, лише якщо на комп'ютері такий самий код.")
+            }
+        },
+        confirmButton = {
+            Button(onClick = { PcBridge.answerPairing(true) }) { Text("Код збігається") }
+        },
+        dismissButton = {
+            TextButton(onClick = { PcBridge.answerPairing(false) }) { Text("Відхилити") }
+        }
+    )
+}
