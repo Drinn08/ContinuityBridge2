@@ -37,7 +37,14 @@ jobs:
       - name: Test and build APK
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: gradle testDebugUnitTest assembleDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleDebug 2>&1 | tee build.log || {
+            # Помилки видно одразу на сторінці збірки
+            grep -E "^e: |FAILED|error:" build.log | head -8 | sed "s/^/::error::/"
+            exit 1
+          }
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

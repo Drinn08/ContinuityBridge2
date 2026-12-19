@@ -44,9 +44,9 @@ class BridgeNotifications(
             .apply { actions.forEach { addAction(it) } }
             .build()
 
-    fun showStatus(text: String) = showStatus(text, emptyList())
+    fun showStatus(text: String): Unit = showStatus(text, emptyList())
 
-    fun showStatus(text: String, actions: List<Notification.Action>, ongoing: Boolean = true) =
+    fun showStatus(text: String, actions: List<Notification.Action>, ongoing: Boolean = true): Unit =
         manager.notify(statusId, buildStatus(text, actions, ongoing))
 
     fun hide() = manager.cancel(statusId)
