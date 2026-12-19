@@ -17,14 +17,14 @@ internal static class SelfTest
         public string Folder, Code, Text, Notification, Call;
         public volatile bool Allowed, Accept = true;
         public int Locks;
-        public string Battery;
+        public string Battery, Finished;
         public string DownloadFolder { get { return Folder; } }
         public bool PairingAllowed { get { return Allowed; } }
         public bool ConfirmPairing(string name, string code) { Code = code; return Accept; }
         public void PhonesChanged() { }
         public void ClipboardReceived(string text) { Text = text; }
         public void LockRequested() { Interlocked.Increment(ref Locks); }
-        public void TransferChanged(string text) { }
+        public void TransferChanged(string text, int percent = -1) { if (percent == 100) Finished = text; }
         public void NotificationReceived(string title, string text) { Notification = title + "|" + text; }
         public void BatteryChanged(PhoneSession phone, int percent, bool charging) { Battery = percent + "|" + charging; }
         public void CallChanged(PhoneSession phone, string state, string caller) { Call = state + "|" + caller; }
@@ -188,6 +188,7 @@ internal static class SelfTest
         byte[] data = Pairing.Random(3 * 1024 * 1024 + 123);
         Check(Upload(phone, 1, "фото.jpg", data, data.Length).type == MessageType.FileDone &&
             File.ReadAllBytes(Path.Combine(host.Folder, "фото.jpg")).SequenceEqual(data), "файл з телефону");
+        Check(host.Finished == "Отримання: фото.jpg", "видно, скільки файлу вже отримано");
         Upload(phone, 2, "фото.jpg", new byte[0], 0);
         Check(File.Exists(Path.Combine(host.Folder, "фото (1).jpg")), "файл з тією самою назвою не перезаписано");
         Check(Upload(phone, 3, "..\\..\\evil.txt", ones, -1).type == MessageType.FileDone &&

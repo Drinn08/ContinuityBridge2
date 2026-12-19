@@ -21,7 +21,8 @@ namespace ContinuityBridge
         void LockRequested();
         void NotificationReceived(string title, string text);
         void CallChanged(PhoneSession phone, string state, string caller);
-        void TransferChanged(string text);
+        /// <param name="percent">0–100, поки файл іде; -1, коли повідомлення остаточне.</param>
+        void TransferChanged(string text, int percent = -1);
         void BatteryChanged(PhoneSession phone, int percent, bool charging);
     }
 
@@ -209,7 +210,7 @@ namespace ContinuityBridge
                 if (incoming.Count >= MaxIncomingFiles) throw new IOException("Too many files");
                 var file = new IncomingFile(server.Host.DownloadFolder, message.name, message.size);
                 incoming[message.fileId] = file;
-                server.Host.TransferChanged("Отримання: " + file.Name);
+                server.Host.TransferChanged("Отримання: " + file.Name, 0);
             });
         }
 
@@ -222,7 +223,7 @@ namespace ContinuityBridge
                 int before = file.Percent;
                 file.Write(frame.Data);
                 if (file.Percent != before)
-                    server.Host.TransferChanged("Отримання: " + file.Name + " — " + file.Percent + "%");
+                    server.Host.TransferChanged("Отримання: " + file.Name, file.Percent);
             });
         }
 
@@ -300,7 +301,7 @@ namespace ContinuityBridge
                     int now = (int)(sent * 100 / Math.Max(total, 1));
                     if (now == percent) continue;
                     percent = now;
-                    server.Host.TransferChanged("Надсилання: " + name + " — " + percent + "%");
+                    server.Host.TransferChanged("Надсилання: " + name, percent);
                 }
                 channel.Write(new Message(MessageType.FileEnd) { fileId = id });
             }

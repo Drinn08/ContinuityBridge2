@@ -364,6 +364,9 @@ namespace ContinuityBridge
 
         public void LockRequested() { OnWindow(() => LockWorkStation()); }
 
-        public void TransferChanged(string text) { OnWindow(() => transfer.Text = text); }
+        public void TransferChanged(string text, int percent = -1)
+        {
+            OnWindow(() => transfer.Text = percent < 0 ? text : text + " — " + percent + "%");
+        }
     }
 }
