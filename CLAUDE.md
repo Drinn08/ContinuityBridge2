@@ -38,7 +38,7 @@ windows/              # old standalone PC app, frozen; do not develop
 - No Android SDK on the PC: GitHub Actions builds on push to `main` and `feature/**` (tests, APK, emulator screenshots).
 - Release: raise `versionCode` and `versionName`, commit, tag it `vX.Y`, push branch and tag together. Publishing works from `main` and `feature/auto-update*`; phones then offer the update.
 - Signing key: secrets `SIGNING_KEYSTORE_BASE64` and `SIGNING_PASSWORD`, original in `Documents/Continuity Bridge Key`. Never print, commit or replace it: updates would stop installing.
-- Save every released APK as `ContinuityBridge-X.Y-ВСТАНОВИТИ.apk` to `Documents/Continuity Bridge` and Google Drive `06 Проєкти/Continuity Bridge`.
+- After every release run `tools/save-release.ps1`: it saves the APK and the MyIsland zip to `Documents/Continuity Bridge` and Google Drive `06 Проєкти/Continuity Bridge`, and keeps only the two latest versions there. Clean up your own temp files too, without asking. Never touch the shared folder, the key folder or other files of the owner.
 - Calls, notifications, tile, permissions and updates can only be verified on a real phone. Say clearly what you could not verify.
 
 ## Hard rules
