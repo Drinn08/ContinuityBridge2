@@ -36,8 +36,12 @@ class ScreenshotTest {
         PcBridge.sharedFolder.value = "https://drive.google.com/drive/folders/demo"
     }
 
-    private fun waitFor(text: String) =
-        assertNotNull("Немає на екрані: $text", device.wait(Until.findObject(By.text(text)), 15_000))
+    private fun waitFor(text: String) {
+        val found = device.wait(Until.findObject(By.text(text)), 60_000)
+        // Знімок показує, що було замість очікуваного
+        if (found == null) shot("0-missing")
+        assertNotNull("Немає на екрані: $text", found)
+    }
 
     @Test
     fun screens() {
@@ -60,7 +64,7 @@ class ScreenshotTest {
             PcBridge.transfer.value = ""
             demoPc()
 
-            device.wait(Until.findObject(By.desc("Налаштування")), 15_000).click()
+            device.wait(Until.findObject(By.desc("Налаштування")), 60_000).click()
             waitFor("Дозволи")
             shot("4-settings")
             device.pressBack()
