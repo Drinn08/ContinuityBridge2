@@ -114,7 +114,7 @@ jobs:
   # Публікує версію для автооновлення. Лише з постійним ключем і лише раз на кожну версію
   release:
     needs: [build, screens]
-    if: needs.build.outputs.signed == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/auto-update')
+    if: needs.build.outputs.signed == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/feature/auto-update'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -134,6 +134,7 @@ jobs:
         run: |
           code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
           name=$(grep -oP 'versionName = "\K[0-9.]+' app/build.gradle.kts)
+          # Мітку v… надсилаємо разом із комітом: боту не можна ставити її на коміт зі зміненим файлом збірки
           if gh release view "v$name" > /dev/null 2>&1; then
             echo "::notice::Version $name is already published, raise versionCode and versionName for a new one"
             exit 0
@@ -142,7 +143,7 @@ jobs:
           sum=$(sha256sum ContinuityBridge.apk | cut -d' ' -f1)
           echo "{\"versionCode\":$code,\"versionName\":\"$name\",\"sha256\":\"$sum\"}" > update.json
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs ContinuityBridge.apk
-          gh release create "v$name" ContinuityBridge.apk update.json --target "$GITHUB_SHA" --title "Continuity Bridge $name" --notes "Версія $name ($code)"
+          gh release create "v$name" ContinuityBridge.apk update.json --title "Continuity Bridge $name" --notes "Версія $name ($code), коміт $GITHUB_SHA"
 
   windows:
     runs-on: windows-latest
