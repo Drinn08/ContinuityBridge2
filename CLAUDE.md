@@ -56,6 +56,7 @@ windows/              # old standalone PC app, frozen; do not develop
 - **`opus-advisor`** only advises, and only in hard spots: protocol, pairing, crypto, architecture, a bug that survived two attempts. One precise question at a time.
 - **`repo-scout`** (Haiku) does the chores: searching, boilerplate, strings, README, reading logs.
 - **`security-reviewer`** (Opus) runs once, before merging into `main`.
+- Use the helpers for real: hand searches, string/README edits, log summaries and cleanup to `repo-scout`. End every report to the owner with one line saying what the helpers did, or «помічників не кликав».
 - Save tokens: read only the needed parts of files, do not rebuild without a reason, report briefly.
 
 ## Roadmap
