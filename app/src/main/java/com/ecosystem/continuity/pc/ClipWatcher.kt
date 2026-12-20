@@ -19,10 +19,13 @@ object ClipSync {
 class ClipWatcher(private val context: Context) {
     @Volatile private var process: Process? = null
     @Volatile private var running = false
+    private val listener = android.content.ClipboardManager.OnPrimaryClipChangedListener { }
 
     fun start() {
         if (running || !allowed(context)) return
         running = true
+        // Без підписки Android не пише про відмову нам у журнал: підписка нічого не робить, лише викликає запис
+        context.getSystemService(android.content.ClipboardManager::class.java).addPrimaryClipChangedListener(listener)
         thread(name = "clip-watcher", isDaemon = true) {
             var lastLaunch = 0L
             try {
@@ -51,6 +54,8 @@ class ClipWatcher(private val context: Context) {
     }
 
     fun stop() {
+        context.getSystemService(android.content.ClipboardManager::class.java).removePrimaryClipChangedListener(listener)
+        running = false
         process?.destroy()
         process = null
     }
