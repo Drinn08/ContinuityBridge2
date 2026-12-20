@@ -29,10 +29,13 @@ class ClipWatcher(private val context: Context) {
         thread(name = "clip-watcher", isDaemon = true) {
             var lastLaunch = 0L
             try {
-                val p = Runtime.getRuntime().exec(arrayOf("logcat", "-T", "1", "ClipboardService:E", "*:S"))
+                val p = Runtime.getRuntime().exec(arrayOf("logcat", "-T", "1", "-v", "brief"))
                 process = p
+                var count = 0
                 p.inputStream.bufferedReader().forEachLine { line ->
+                    if (count++ % 500 == 0) Log.i("ClipWatcher", "lines=$count")
                     val now = System.currentTimeMillis()
+                    if (line.contains("ClipboardService")) Log.i("ClipWatcher", line.take(120))
                     if (line.contains("Denying clipboard access to ${context.packageName}") && now - lastLaunch > 700) {
                         lastLaunch = now
                         try {
