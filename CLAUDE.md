@@ -1,6 +1,6 @@
 # ContinuityBridge2
 
-Personal hobby Android app that links a phone with a Windows PC, and two Android devices, into one small "ecosystem" (think Apple Continuity): notifications, calls, clipboard, files. Peer-to-peer, no own server, no account. The PC side is MyIsland, a separate project in `../projects`.
+Current branch: feature/auto-update. Personal hobby Android app that links a phone with a Windows PC, and two Android devices, into one small "ecosystem" (think Apple Continuity): notifications, calls, clipboard, files. Peer-to-peer, no own server, no account. The PC side is MyIsland, a separate project in `../projects`.
 
 Owner: Андрій. Reply to him in Ukrainian: short, informal, a bit of humor. If he is wrong, say so directly. Code identifiers, commit messages and this file stay in English; UI strings and code comments are in Ukrainian, keep that style.
 
