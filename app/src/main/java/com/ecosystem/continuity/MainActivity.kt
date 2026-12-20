@@ -20,6 +20,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         UpdateWorker.schedule(this)
+        // Служба могла зупинитися сама: якщо користувач не вимикав зв'язок, піднімаємо її знову
+        if (!com.ecosystem.continuity.pc.PcBridge.isRunning.value) {
+            try { com.ecosystem.continuity.pc.PcBridge.resume(this) } catch (e: IllegalStateException) { /* фон не дозволив */ }
+        }
         // Після повороту екрана намір той самий, а оновлення вже запущено
         if (savedInstanceState != null || !updateFrom(intent)) AppUpdate.checkNow(quiet = true)
         setContent {
