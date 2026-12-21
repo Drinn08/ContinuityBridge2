@@ -18,6 +18,9 @@ object PcMessageType {
     const val PAIR_REVEAL = "PAIR_REVEAL"
     const val PAIR_CONFIRM = "PAIR_CONFIRM"
     const val PAIRED = "PAIRED"
+    /** Вхід через Google замість коду: токен телефону й токен комп'ютера з однаковим nonce сполучення. */
+    const val PAIR_GOOGLE = "PAIR_GOOGLE"
+    const val PAIR_GOOGLE_OK = "PAIR_GOOGLE_OK"
     const val AUTH = "AUTH"
     const val READY = "READY"
     const val DENIED = "DENIED"

@@ -25,11 +25,11 @@ object PcDiscovery {
      * Блокує потік, тому викликати лише у фоні.
      * @param certificateHash збережений комп'ютер або "" для нових, що зараз чекають на телефон
      */
-    fun find(certificateHash: String, timeoutMs: Long): List<FoundPc> {
+    fun find(certificateHash: String, timeoutMs: Long, google: Boolean = false): List<FoundPc> {
         val found = LinkedHashMap<String, FoundPc>()
         // Назву телефону кажемо лише тоді, коли додаємо новий комп'ютер: він покаже її в питанні
         val name = if (certificateHash.isEmpty()) Build.MODEL else ""
-        val request = PcMessageCodec.encode(PcMessage(PcMessageType.DISCOVER, name = name, text = certificateHash))
+        val request = PcMessageCodec.encode(PcMessage(PcMessageType.DISCOVER, name = name, text = certificateHash, items = if (google) listOf("google") else emptyList()))
         try {
             DatagramSocket().use { socket ->
                 socket.broadcast = true

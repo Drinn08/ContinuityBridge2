@@ -20,6 +20,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         UpdateWorker.schedule(this)
+        com.ecosystem.continuity.pc.PcBridge.googleToken = { nonce ->
+            com.ecosystem.continuity.pc.GoogleSignIn.token(this@MainActivity, nonce)
+        }
         // Служба могла зупинитися сама: якщо користувач не вимикав зв'язок, піднімаємо її знову
         if (!com.ecosystem.continuity.pc.PcBridge.isRunning.value) {
             try { com.ecosystem.continuity.pc.PcBridge.resume(this) } catch (e: IllegalStateException) { /* фон не дозволив */ }

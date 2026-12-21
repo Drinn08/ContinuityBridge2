@@ -267,7 +267,7 @@ private fun AddPc() {
         scope.launch {
             var result = emptyList<FoundPc>()
             for (attempt in 1..SEARCH_ATTEMPTS) {
-                result = withContext(Dispatchers.IO) { PcDiscovery.find("", SEARCH_STEP_MS) }
+                result = withContext(Dispatchers.IO) { PcDiscovery.find("", SEARCH_STEP_MS, google = PcBridge.googleToken != null) }
                 if (result.isNotEmpty()) break
             }
             searching = false

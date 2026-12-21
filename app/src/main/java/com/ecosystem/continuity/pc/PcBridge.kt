@@ -31,6 +31,9 @@ object PcBridge {
     val route = MutableStateFlow("")
     val pairingRequest = MutableStateFlow<PcPairingRequest?>(null)
 
+    /** Дістає токен Google з потрібним nonce; ставить вікно застосунку, бо вхід показує системне вікно. */
+    @Volatile var googleToken: (suspend (String) -> String?)? = null
+
     val problem = MutableStateFlow<PcProblem?>(null)
 
     /** Іде завантаження з екрана «Файли ПК». */

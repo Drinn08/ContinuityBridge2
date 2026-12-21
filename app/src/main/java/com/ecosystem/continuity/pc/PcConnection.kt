@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -316,19 +317,30 @@ class PcConnection(
             channel.write(
                 PcMessage(
                     PcMessageType.PAIR_START, deviceId = deviceId, name = deviceName,
-                    text = PairingCrypto.encode(PcPairing.hash(nonce))
+                    text = PairingCrypto.encode(PcPairing.hash(nonce)),
+                    items = if (PcBridge.googleToken != null) listOf("google") else emptyList()
                 )
             )
-            val pcNonce = PairingCrypto.decode(channel.expect(PcMessageType.PAIR_NONCE).text)
+            val nonceMessage = channel.expect(PcMessageType.PAIR_NONCE)
+            val pcNonce = PairingCrypto.decode(nonceMessage.text)
             channel.write(PcMessage(PcMessageType.PAIR_REVEAL, text = PairingCrypto.encode(nonce)))
 
-            if (!askUser(PcPairing.code(link.certificateHash, nonce, pcNonce))) {
+            val provider = PcBridge.googleToken
+            if (provider != null && "google" in nonceMessage.items) {
+                // Один акаунт Google на обох пристроях замінює код
+                show("Вхід через Google...")
+                if (!proveAccount(link, provider, GoogleSignIn.pairNonce(link.certificateHash, nonce, pcNonce))) {
+                    show("Не вдалося підтвердити акаунт Google")
+                    return false
+                }
+            } else if (!askUser(PcPairing.code(link.certificateHash, nonce, pcNonce))) {
                 show("Комп'ютер не додано")
                 return false
+            } else {
+                link.readTimeoutMs = CONFIRM_TIMEOUT_MS
+                show("Підтвердіть код на комп'ютері")
             }
-            link.readTimeoutMs = CONFIRM_TIMEOUT_MS
             channel.write(PcMessage(PcMessageType.PAIR_CONFIRM))
-            show("Підтвердіть код на комп'ютері")
             val answer = channel.expect(PcMessageType.PAIRED)
 
             store.save(
@@ -354,6 +366,17 @@ class PcConnection(
             transport?.close()
         }
         return false
+    }
+
+    /** Взаємна перевірка: наш токен іде на комп'ютер, а його токен має бути з того ж акаунта й з тим самим nonce. */
+    private suspend fun proveAccount(link: PcTransport, provider: suspend (String) -> String?, nonce: String): Boolean {
+        val token = provider(nonce) ?: return false
+        val own = GoogleSignIn.subOf(token) ?: return false
+        link.readTimeoutMs = CONFIRM_TIMEOUT_MS
+        link.channel.write(PcMessage(PcMessageType.PAIR_GOOGLE, text = token))
+        val theirs = link.channel.expect(PcMessageType.PAIR_GOOGLE_OK).text
+        val sub = withContext(Dispatchers.IO) { GoogleSignIn.verify(theirs, GoogleSignIn.DESKTOP_ID, nonce) }
+        return sub != null && sub == own
     }
 
     private suspend fun askUser(code: String): Boolean {
