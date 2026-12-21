@@ -2,6 +2,7 @@ package com.ecosystem.continuity
 
 import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,6 +23,12 @@ class MainActivity : ComponentActivity() {
         UpdateWorker.schedule(this)
         com.ecosystem.continuity.pc.PcBridge.googleToken = { nonce ->
             com.ecosystem.continuity.pc.GoogleSignIn.token(this@MainActivity, nonce)
+                ?.also { com.ecosystem.continuity.pc.Relay.remember(it) }
+        }
+        // Токен для посередника поза домом: беремо тихо, якщо акаунт уже дозволено
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ecosystem.continuity.pc.GoogleSignIn.silentToken(applicationContext)
+                ?.let { com.ecosystem.continuity.pc.Relay.remember(it) }
         }
         // Служба могла зупинитися сама: якщо користувач не вимикав зв'язок, піднімаємо її знову
         if (!com.ecosystem.continuity.pc.PcBridge.isRunning.value) {

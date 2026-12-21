@@ -57,9 +57,10 @@ class PcTransport private constructor(
 
         /** @param expectedHash збережений сертифікат або null, якщо комп'ютер лише додається */
         fun connect(address: String, expectedHash: ByteArray?): PcTransport {
-            val socket = Socket()
+            val viaRelay = address == Relay.ADDRESS
+            val socket = if (viaRelay) Relay.open() else Socket()
             try {
-                socket.connect(InetSocketAddress(address, PORT), CONNECT_TIMEOUT_MS)
+                if (!viaRelay) socket.connect(InetSocketAddress(address, PORT), CONNECT_TIMEOUT_MS)
                 socket.soTimeout = HANDSHAKE_TIMEOUT_MS
                 socket.tcpNoDelay = true
                 val trust = PinnedCertificate(expectedHash)

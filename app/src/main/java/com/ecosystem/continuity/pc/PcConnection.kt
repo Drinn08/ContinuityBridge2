@@ -63,6 +63,9 @@ class PcConnection(
         /** Фора домашній мережі: вона швидша за Tailscale. */
         const val TAILSCALE_DELAY_MS = 800L
         const val TAILSCALE_START_MS = 10_000L
+
+        /** Посередник вмикається, лише якщо ні дім, ні Tailscale не відповіли. */
+        const val RELAY_DELAY_MS = 2_500L
     }
 
     /** Комп'ютер відповів, але не приймає цей телефон. */
@@ -498,6 +501,7 @@ class PcConnection(
             PcDiscovery.find(pc.certificateHash, DISCOVERY_MS).firstOrNull()?.address
                 ?.takeIf { it !in pc.addresses }
         }
+        race.enter(RELAY_DELAY_MS) { if (Relay.fresh(context)) Relay.ADDRESS else null }
         val (address, link) = race.result() ?: return null
         transport = link
         coroutineContext.ensureActive()
@@ -506,9 +510,13 @@ class PcConnection(
         link.readTimeoutMs = READ_TIMEOUT_MS
 
         // Нові адреси комп'ютера запам'ятовуємо, найсвіжіші першими
-        val addresses = (listOf(address) + answer.items + pc.addresses).distinct().take(MAX_ADDRESSES)
+        val addresses = (listOf(address) + answer.items + pc.addresses).filter { it != Relay.ADDRESS }.distinct().take(MAX_ADDRESSES)
         if (addresses != pc.addresses) store.save(pc.copy(name = answer.name, addresses = addresses))
-        PcBridge.route.value = if (Tailscale.isAddress(address)) "Tailscale" else "домашня мережа"
+        PcBridge.route.value = when {
+            address == Relay.ADDRESS -> "через інтернет"
+            Tailscale.isAddress(address) -> "Tailscale"
+            else -> "домашня мережа"
+        }
         show("Підключено: ${answer.name}")
         return link.channel
     }

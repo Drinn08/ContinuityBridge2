@@ -43,6 +43,25 @@ object GoogleSignIn {
         }
     }
 
+    /** Токен без вікна: працює, лише якщо акаунт уже дозволено. Інакше null. */
+    suspend fun silentToken(context: android.content.Context): String? {
+        val option = GetGoogleIdOption.Builder()
+            .setServerClientId(WEB_ID)
+            .setFilterByAuthorizedAccounts(true)
+            .setAutoSelectEnabled(true)
+            .build()
+        return try {
+            val result = CredentialManager.create(context)
+                .getCredential(context, GetCredentialRequest.Builder().addCredentialOption(option).build())
+            val credential = result.credential
+            if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+                GoogleIdTokenCredential.createFrom(credential.data).idToken
+            else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Спільне число обох сторін: прив'язує токени до сертифіката комп'ютера й до цього сполучення. */
     fun pairNonce(certificateHash: ByteArray, phoneNonce: ByteArray, pcNonce: ByteArray): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(
