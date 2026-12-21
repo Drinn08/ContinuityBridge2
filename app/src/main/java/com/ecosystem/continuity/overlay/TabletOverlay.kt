@@ -201,14 +201,17 @@ class TabletOverlay private constructor(context: Context) {
         card.addView(label(name + if (ready) " · підключено" else " · немає зв'язку", 14f, Color.WHITE, true))
         val actions = row().apply { setPadding(0, dp(8), 0, dp(4)) }
         actions.addView(button("Заблокувати ПК", Color.rgb(60, 60, 70)) { PcBridge.lockPc() })
-        for (p in intArrayOf(100, 125, 150)) actions.addView(button("$p%", Color.rgb(60, 60, 70)) { PcBridge.setScale(p) })
-        actions.addView(button("Файли ПК", Color.rgb(60, 60, 70)) {
+        actions.addView(button("Файли", Color.rgb(60, 60, 70)) {
             PcBridge.openFiles.value = true
             openApp()
             show(Mode.IDLE)
         })
         actions.addView(button("Застосунок", Color.rgb(60, 60, 70)) { openApp(); show(Mode.IDLE) })
         card.addView(actions)
+        card.addView(label("Масштаб екрана планшета на ПК", 12f, Color.rgb(150, 150, 155), false))
+        val scales = row().apply { setPadding(0, dp(4), 0, dp(4)) }
+        for (p in intArrayOf(100, 125, 150)) scales.addView(button("$p%", Color.rgb(60, 60, 70)) { PcBridge.setScale(p) })
+        card.addView(scales)
         val recent = NotificationBridge.recent.value
         if (recent.isEmpty()) {
             card.addView(label("Нових сповіщень немає", 12f, Color.rgb(150, 150, 155), false))
