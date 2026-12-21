@@ -61,6 +61,7 @@ fun HomeScreen(onFiles: () -> Unit, onSettings: () -> Unit) {
             AddPc()
         } else {
             PermissionBanner(onSettings)
+            ClipboardBanner()
             Actions(context, isReady, onFiles)
         }
     }
@@ -350,4 +351,15 @@ fun PcPairingDialog(code: String) {
             TextButton(onClick = { PcBridge.answerPairing(false) }) { Text("Відхилити") }
         }
     )
+}
+
+/** Без дозволу на читання журналу буфер телефона їде на ПК лише при відкритому застосунку: кажемо про це. */
+@Composable
+private fun ClipboardBanner() {
+    val off by rememberOnResume { !com.ecosystem.continuity.pc.ClipWatcher.allowed(it) }
+    if (!off) return
+    Banner(
+        "Буфер у фоні вимкнено",
+        "Після оновлення Android скинув дозвіл. Буфер телефона їде на ПК, лише поки застосунок відкритий. Щоб повернути: підключи телефон кабелем чи по Wi-Fi до ПК і запусти tools\\enable-background-clipboard.ps1."
+    ) {}
 }
