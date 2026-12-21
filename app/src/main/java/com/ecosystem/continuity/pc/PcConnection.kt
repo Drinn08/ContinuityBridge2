@@ -121,6 +121,8 @@ class PcConnection(
 
     fun lockPc() = send { it.write(PcMessage(PcMessageType.LOCK)) }
 
+    fun setScale(percent: Int) = send { it.write(PcMessage(PcMessageType.SET_SCALE, size = percent.toLong())) }
+
     fun sendClipboard(text: String) = send {
         try {
             it.write(PcMessage(PcMessageType.CLIPBOARD, text = text))

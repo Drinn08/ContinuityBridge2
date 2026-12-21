@@ -141,6 +141,7 @@ object PcBridge {
     }
 
     fun lockPc() { connection?.lockPc() }
+    fun setScale(percent: Int) { connection?.setScale(percent) }
     fun sendNotification(title: String, text: String, key: String = "") { connection?.sendNotification(title, text, key) }
     fun sendCall(state: String, caller: String) { connection?.sendCall(state, caller) }
 

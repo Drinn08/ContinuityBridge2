@@ -201,6 +201,7 @@ class TabletOverlay private constructor(context: Context) {
         card.addView(label(name + if (ready) " · підключено" else " · немає зв'язку", 14f, Color.WHITE, true))
         val actions = row().apply { setPadding(0, dp(8), 0, dp(4)) }
         actions.addView(button("Заблокувати ПК", Color.rgb(60, 60, 70)) { PcBridge.lockPc() })
+        for (p in intArrayOf(100, 125, 150)) actions.addView(button("$p%", Color.rgb(60, 60, 70)) { PcBridge.setScale(p) })
         actions.addView(button("Файли ПК", Color.rgb(60, 60, 70)) {
             PcBridge.openFiles.value = true
             openApp()

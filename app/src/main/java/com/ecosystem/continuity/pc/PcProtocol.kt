@@ -32,6 +32,7 @@ object PcMessageType {
     const val BATTERY = "BATTERY"
     const val CLIPBOARD = "CLIPBOARD"
     const val LOCK = "LOCK"
+    const val SET_SCALE = "SET_SCALE"
     const val NOTIFICATION = "NOTIFICATION"
     const val CALL = "CALL"
     const val CALL_ANSWER = "CALL_ANSWER"
