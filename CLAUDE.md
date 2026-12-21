@@ -71,3 +71,6 @@ windows/              # old standalone PC app, frozen; do not develop
 - CI is green, and new logic without Android APIs has a JVM test
 - Checked on the phone, or "not verified on device" is stated
 - README and the permissions list are up to date
+
+## Безпека
+- Після кожної збірки `tools/save-release.ps1` запускає `../projects/Setup/security-scan.ps1`. Якщо він пише `FINDINGS`, виклич `security-reviewer` (Opus, режим аудиту): він розбирає лише змінене від останньої перевірки. Користувачу показувати звіт лише коли знайдено щось важливе.

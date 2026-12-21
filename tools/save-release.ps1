@@ -55,3 +55,6 @@ try {
     }
 }
 finally { Remove-Item $work -Recurse -Force -WhatIf:$false }
+
+# Після випуску: дешева автоматична розвідка безпеки (лише лічить, токенів не їсть).
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot '..\..\projects\Setup\security-scan.ps1')
