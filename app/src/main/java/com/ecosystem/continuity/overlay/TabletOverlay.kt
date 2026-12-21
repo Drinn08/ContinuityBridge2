@@ -150,7 +150,10 @@ class TabletOverlay private constructor(context: Context) {
         val screen = app.resources.displayMetrics.widthPixels
         val wide = minOf(dp(440), screen - dp(24))
         val params = card.layoutParams as WindowManager.LayoutParams
-        params.width = if (mode == Mode.IDLE) dp(150) else wide
+        params.width = if (mode == Mode.IDLE) WindowManager.LayoutParams.WRAP_CONTENT else wide
+        // У спокої острівець малий і майже прозорий, як на ПК; у сповіщенні й панелі - щільніший
+        (card.background as GradientDrawable).setColor(Color.argb(if (mode == Mode.IDLE) 110 else 240, 12, 12, 14))
+        if (mode == Mode.IDLE) card.setPadding(dp(12), dp(5), dp(12), dp(5)) else card.setPadding(dp(16), dp(10), dp(16), dp(10))
         when (mode) {
             Mode.IDLE -> renderIdle()
             Mode.NOTE -> renderNote()
@@ -164,7 +167,7 @@ class TabletOverlay private constructor(context: Context) {
         val ready = PcBridge.isReady.value
         val row = row()
         row.addView(label(if (ready) "●" else "●", 12f, if (ready) Color.rgb(80, 220, 120) else Color.rgb(230, 80, 80), false))
-        row.addView(label("  " + (PcBridge.pcName.value ?: "ПК"), 13f, Color.WHITE, true))
+        row.addView(label("  " + (PcBridge.pcName.value ?: "ПК").take(10), 11f, Color.argb(200, 255, 255, 255), true))
         card.addView(row)
         card.setOnClickListener { show(Mode.PANEL) }
     }
@@ -172,7 +175,7 @@ class TabletOverlay private constructor(context: Context) {
     private fun renderNote() {
         val note = shownNote ?: return show(Mode.IDLE)
         card.addView(label(note.title, 14f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        card.addView(label(note.text, 12f, Color.rgb(190, 190, 195), false).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        card.addView(label(note.text, 12f, Color.rgb(190, 190, 195), false).apply { maxLines = 8; ellipsize = android.text.TextUtils.TruncateAt.END })
         card.setOnClickListener {
             NotificationBridge.open(note.key)
             show(Mode.IDLE)
