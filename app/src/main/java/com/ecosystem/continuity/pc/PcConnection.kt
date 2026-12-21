@@ -2,6 +2,7 @@ package com.ecosystem.continuity.pc
 
 import com.ecosystem.continuity.services.NotificationBridge
 import android.content.ClipData
+import android.content.Intent
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.ConnectivityManager
@@ -127,6 +128,11 @@ class PcConnection(
         } catch (e: MessageTooLargeException) {
             PcBridge.transfer.value = "Завеликий текст для буфера"
         }
+    }
+
+    fun sendUrl(url: String) = send {
+        it.write(PcMessage(PcMessageType.OPEN_URL, text = url))
+        PcBridge.transfer.value = "Посилання надіслано"
     }
 
     fun sendNotification(title: String, text: String, key: String) = send(quiet = true) {
@@ -389,6 +395,21 @@ class PcConnection(
         return accepted == true
     }
 
+    /** Лише звичайні веб-адреси. Із фону Android може не дати відкрити вікно, тоді посилання лишається в буфері. */
+    private fun openUrl(url: String) {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "http" && uri.scheme != "https") return
+        ClipSync.last = url
+        context.getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", url))
+        PcBridge.transfer.value = "Посилання з комп'ютера у буфері"
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: RuntimeException) {
+            Log.i(TAG, "Cannot open link from background", e)
+        }
+    }
+
     private fun PcChannel.expect(type: String): PcMessage {
         val message = readMessage()
         if (message.type == PcMessageType.DENIED) throw DeniedException()
@@ -576,6 +597,7 @@ class PcConnection(
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
             }
             PcMessageType.OPEN -> NotificationBridge.open(message.key)
+            PcMessageType.OPEN_URL -> openUrl(message.text)
             PcMessageType.CALL_ANSWER, PcMessageType.CALL_REJECT, PcMessageType.CALL_SILENCE ->
                 onCallCommand(message.type)
             PcMessageType.FILE_START -> guardFile(channel, incoming, id, message.name) {

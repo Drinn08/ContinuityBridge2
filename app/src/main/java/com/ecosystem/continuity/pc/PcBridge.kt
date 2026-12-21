@@ -92,6 +92,7 @@ object PcBridge {
 
     fun answerPairing(accepted: Boolean) { connection?.answerPairing(accepted) }
     fun sendClipboard(text: String) { connection?.sendClipboard(text) }
+    fun sendUrl(url: String) { connection?.sendUrl(url) }
 
     /** @param folder папка комп'ютера або "", щоб він поклав у свої завантаження */
     fun sendFiles(uris: List<Uri>, folder: String = "") { connection?.sendFiles(uris, folder) }

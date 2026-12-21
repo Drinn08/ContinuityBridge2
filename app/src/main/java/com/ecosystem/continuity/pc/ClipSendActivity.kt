@@ -50,7 +50,8 @@ class ClipSendActivity : ComponentActivity() {
             val ready = withTimeoutOrNull(10_000) { PcBridge.isReady.first { it } }
             if (ready == null) return@launch done("Комп'ютер не підключено")
             ClipSync.last = text
-            PcBridge.sendClipboard(text)
+            // Посилання відкривається на комп'ютері, решта тексту лягає в його буфер
+            if (Regex("^https?://\\S+$").matches(text.trim())) PcBridge.sendUrl(text.trim()) else PcBridge.sendClipboard(text)
             done("Буфер надіслано на комп'ютер")
         }
     }
