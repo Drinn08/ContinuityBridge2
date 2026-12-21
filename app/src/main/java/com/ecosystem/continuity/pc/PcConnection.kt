@@ -599,6 +599,7 @@ class PcConnection(
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
             }
             PcMessageType.OPEN -> NotificationBridge.open(message.key)
+            PcMessageType.DISMISS -> NotificationBridge.dismiss(message.key)
             PcMessageType.OPEN_URL -> openUrl(message.text)
             PcMessageType.CALL_ANSWER, PcMessageType.CALL_REJECT, PcMessageType.CALL_SILENCE ->
                 onCallCommand(message.type)

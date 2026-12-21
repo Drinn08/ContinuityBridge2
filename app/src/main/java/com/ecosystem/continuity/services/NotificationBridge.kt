@@ -40,6 +40,11 @@ object NotificationBridge {
         recent.value = (listOf(note) + recent.value.filter { it.key != note.key }).take(6)
     }
 
+    /** Закриває сповіщення на цьому пристрої, бо його закрили на комп'ютері. */
+    fun dismiss(key: String) {
+        runCatching { listener?.cancelNotification(key) }
+    }
+
     /** Відкриває сповіщення на цьому пристрої: чат, лист. */
     fun open(key: String): Boolean {
         val intent = listener?.activeNotifications?.firstOrNull { it.key == key }?.notification?.contentIntent

@@ -54,7 +54,6 @@ class EcosystemNotificationService : NotificationListenerService() {
         if (lastTexts.put(sbn.key, "$title\n$text") == "$title\n$text") return
 
         val fullTitle = "${appName(sbn.packageName)} • $title"
-        Bridge.send(PacketType.NOTIFICATION, text, title = fullTitle)
         PcBridge.sendNotification(fullTitle, text, sbn.key)
         NotificationBridge.noteCame(SeenNote(sbn.key, fullTitle, text, System.currentTimeMillis()))
     }

@@ -46,11 +46,8 @@ class ConnectionForegroundService : Service() {
         Bridge.lastMessage.value = "[${packet.type}] від ${packet.senderDevice}: ${packet.body}"
 
         when (packet.type) {
-            PacketType.NOTIFICATION -> {
-                Bridge.notifications.value =
-                    (listOf(packet) + Bridge.notifications.value).take(MAX_NOTIFICATIONS)
-                notifications.showMirrored(packet)
-            }
+            // Сповіщення з інших пристроїв тут не показуємо: лише власні
+            PacketType.NOTIFICATION -> Unit
             PacketType.CLIPBOARD -> {
                 val clip = ClipData.newPlainText("Continuity Clipboard", packet.body)
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)

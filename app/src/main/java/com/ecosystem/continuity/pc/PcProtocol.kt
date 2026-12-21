@@ -41,6 +41,7 @@ object PcMessageType {
 
     /** Комп'ютер просить відкрити сповіщення на цьому пристрої: key — його ключ. */
     const val OPEN = "OPEN"
+    const val DISMISS = "DISMISS"
     const val FILE_START = "FILE_START"
     const val FILE_END = "FILE_END"
     const val FILE_CANCEL = "FILE_CANCEL"
