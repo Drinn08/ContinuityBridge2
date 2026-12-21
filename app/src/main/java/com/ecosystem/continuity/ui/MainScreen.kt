@@ -17,6 +17,10 @@ fun MainScreen() {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
 
     LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
+    val wantFiles by PcBridge.openFiles.collectAsState()
+    LaunchedEffect(wantFiles) {
+        if (wantFiles) { screen = Screen.FILES; PcBridge.openFiles.value = false }
+    }
     pairingRequest?.let { PcPairingDialog(it.code) }
 
     when {

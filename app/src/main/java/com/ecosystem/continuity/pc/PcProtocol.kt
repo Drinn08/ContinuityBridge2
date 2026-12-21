@@ -32,6 +32,9 @@ object PcMessageType {
     const val CALL_ANSWER = "CALL_ANSWER"
     const val CALL_REJECT = "CALL_REJECT"
     const val CALL_SILENCE = "CALL_SILENCE"
+
+    /** Комп'ютер просить відкрити сповіщення на цьому пристрої: key — його ключ. */
+    const val OPEN = "OPEN"
     const val FILE_START = "FILE_START"
     const val FILE_END = "FILE_END"
     const val FILE_CANCEL = "FILE_CANCEL"
@@ -73,6 +76,8 @@ data class PcMessage(
     val deviceId: String = "",
     val name: String = "",
     val text: String = "",
+    /** NOTIFICATION і OPEN: ключ сповіщення на пристрої. */
+    val key: String = "",
     val fileId: Int = 0,
     val size: Long = 0,
     val items: List<String> = emptyList(),

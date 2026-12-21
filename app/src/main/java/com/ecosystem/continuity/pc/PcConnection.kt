@@ -1,5 +1,6 @@
 package com.ecosystem.continuity.pc
 
+import com.ecosystem.continuity.services.NotificationBridge
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -127,11 +128,12 @@ class PcConnection(
         }
     }
 
-    fun sendNotification(title: String, text: String) = send(quiet = true) {
+    fun sendNotification(title: String, text: String, key: String) = send(quiet = true) {
         it.write(
             PcMessage(
                 PcMessageType.NOTIFICATION,
-                name = title.take(MAX_NOTIFICATION_LENGTH), text = text.take(MAX_NOTIFICATION_LENGTH)
+                name = title.take(MAX_NOTIFICATION_LENGTH), text = text.take(MAX_NOTIFICATION_LENGTH),
+                key = key.take(MAX_NOTIFICATION_LENGTH)
             )
         )
     }
@@ -550,6 +552,7 @@ class PcConnection(
                     .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", message.text))
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
             }
+            PcMessageType.OPEN -> NotificationBridge.open(message.key)
             PcMessageType.CALL_ANSWER, PcMessageType.CALL_REJECT, PcMessageType.CALL_SILENCE ->
                 onCallCommand(message.type)
             PcMessageType.FILE_START -> guardFile(channel, incoming, id, message.name) {

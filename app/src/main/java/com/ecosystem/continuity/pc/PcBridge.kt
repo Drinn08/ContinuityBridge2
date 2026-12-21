@@ -42,6 +42,9 @@ object PcBridge {
     /** Посилання на спільну папку Google Диска або "". */
     val sharedFolder = MutableStateFlow("")
 
+    /** Острівець просить показати «Файли ПК». */
+    val openFiles = MutableStateFlow(false)
+
     private val scope = MainScope()
     private var download: Job? = null
     private var connection: PcConnection? = null
@@ -134,7 +137,8 @@ object PcBridge {
     }
 
     fun lockPc() { connection?.lockPc() }
-    fun sendNotification(title: String, text: String) { connection?.sendNotification(title, text) }
+    fun sendNotification(title: String, text: String, key: String = "") { connection?.sendNotification(title, text, key) }
+    fun sendCall(state: String, caller: String) { connection?.sendCall(state, caller) }
 
     internal fun attach(newConnection: PcConnection) {
         connection = newConnection

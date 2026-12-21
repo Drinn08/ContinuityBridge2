@@ -1,6 +1,8 @@
 package com.ecosystem.continuity.pc
 
 import android.app.Notification
+import com.ecosystem.continuity.overlay.TabletOverlay
+import com.ecosystem.continuity.services.NotificationBridge
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -72,11 +74,13 @@ class PcBridgeService : Service() {
             onNotice = { notifications.showStatus(it, actions()) },
             onReady = {
                 calls.resend()
+                NotificationBridge.resendCall()
                 sendBattery()
             },
             onCallCommand = ::handleCallCommand
         )
         calls.start()
+        TabletOverlay.sync(this)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
         PcBridge.attach(connection)
@@ -105,6 +109,8 @@ class PcBridgeService : Service() {
         Notification.Action.Builder(null, title, intent).build()
 
     private fun handleCallCommand(command: String) {
+        // Дзвінок у Telegram чи іншій програмі (планшет): керуємо через його сповіщення
+        if (NotificationBridge.call != null) { NotificationBridge.callCommand(command); return }
         when (command) {
             PcMessageType.CALL_ANSWER -> calls.answer()
             PcMessageType.CALL_REJECT -> calls.hangUp()
@@ -133,6 +139,7 @@ class PcBridgeService : Service() {
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         unregisterReceiver(batteryReceiver)
         calls.stop()
+        TabletOverlay.shutdown()
         clipWatcher.stop()
         connection.stop()
         PcBridge.detach()

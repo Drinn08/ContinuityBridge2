@@ -78,6 +78,16 @@ fun SettingsScreen(onBack: () -> Unit, onPhones: () -> Unit) {
                 "Забути комп'ютер", pcName ?: "Ще не додано", enabled = pcName != null
             ) { forgetting = true }
         }
+        SettingsGroup("Острівець") {
+            val on = remember { mutableStateOf(com.ecosystem.continuity.overlay.TabletOverlay.enabled(context)) }
+            SettingsRow(
+                "Острівець зверху екрана",
+                if (on.value) "Увімкнено: сповіщення, дзвінки й керування ПК" else "Вимкнено"
+            ) {
+                on.value = !on.value
+                com.ecosystem.continuity.overlay.TabletOverlay.setEnabled(context, on.value)
+            }
+        }
         SettingsGroup("Інші пристрої") {
             SettingsRow("Інший телефон або планшет", "Сповіщення й буфер між двома Android", onClick = onPhones)
         }
