@@ -164,6 +164,15 @@ class PcConnection(
         sendFilesLock.withLock { uris.forEach { sendFile(channel, it, folder) } }
     }
 
+    /** Картинка з буфера: ім'я з «clip-», щоб комп'ютер поклав її у свій буфер. */
+    fun sendClipImage(uri: Uri) = send { channel ->
+        sendFilesLock.withLock {
+            val info = try { context.fileInfo(uri) } catch (e: RuntimeException) { OutgoingFileInfo("image.png", -1) }
+            val input = try { context.contentResolver.openInputStream(uri) } catch (e: Exception) { null }
+            if (input != null) sendStream(channel, OutgoingFileInfo("clip-" + info.name, info.size), input)
+        }
+    }
+
     // Файли комп'ютера
 
     suspend fun list(path: String): List<PcFileEntry> = withContext(Dispatchers.IO) {

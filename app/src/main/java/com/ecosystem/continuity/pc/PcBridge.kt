@@ -96,6 +96,7 @@ object PcBridge {
 
     /** @param folder папка комп'ютера або "", щоб він поклав у свої завантаження */
     fun sendFiles(uris: List<Uri>, folder: String = "") { connection?.sendFiles(uris, folder) }
+    fun sendClipImage(uri: Uri) { connection?.sendClipImage(uri) }
 
     suspend fun listPc(path: String): List<PcFileEntry> =
         (connection ?: throw PcFileException(PcFileError.FAILED)).list(path)
