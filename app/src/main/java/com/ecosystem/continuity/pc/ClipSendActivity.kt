@@ -29,7 +29,8 @@ class ClipSendActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_SEND) {
             started = true
             if (intent.type?.startsWith("image/") == true) {
-                val uri = if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java) else ("DEPRECATION") intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+                @Suppress("DEPRECATION")
+                val uri = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
                 return deliverImage(uri)
             }
             deliver(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
@@ -44,7 +45,8 @@ class ClipSendActivity : ComponentActivity() {
         if (text.isBlank()) {
             val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip
             val uri = clip?.getItemAt(0)?.uri
-            if (uri != null && (0 until (clip.description?.mimeTypeCount ?: 0)).any { clip.description.getMimeType(it).startsWith("image/") }) return deliverImage(uri)
+            val desc = clip?.description
+            if (uri != null && desc != null && (0 until desc.mimeTypeCount).any { desc.getMimeType(it).startsWith("image/") }) return deliverImage(uri)
         }
         deliver(text)
     }
