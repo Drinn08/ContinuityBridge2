@@ -188,7 +188,8 @@ private fun Actions(context: Context, isReady: Boolean, onFiles: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ActionTile("Надіслати буфер", R.drawable.ic_clipboard, isReady, Modifier.weight(1f)) {
             val text = context.clipboardText()
-            if (text.isNotBlank()) PcBridge.sendClipboard(text) else PcBridge.transfer.value = "У буфері немає тексту"
+            if (text.isNotBlank()) PcBridge.sendClipboard(text)
+            else context.startActivity(Intent(context, com.ecosystem.continuity.pc.ClipSendActivity::class.java))   // можливо, там картинка
         }
         ActionTile("Заблокувати", R.drawable.ic_lock, isReady, Modifier.weight(1f)) { PcBridge.lockPc() }
     }
