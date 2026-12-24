@@ -146,13 +146,18 @@ object PcBridge {
     fun sendNotification(title: String, text: String, key: String = "") { connection?.sendNotification(title, text, key) }
     fun sendCall(state: String, caller: String) { connection?.sendCall(state, caller) }
 
-    internal fun attach(newConnection: PcConnection) {
+    private var onAppOpened: (() -> Unit)? = null
+    fun appOpened() { onAppOpened?.invoke() }
+
+    internal fun attach(newConnection: PcConnection, appOpened: () -> Unit) {
         connection = newConnection
+        onAppOpened = appOpened
         isRunning.value = true
     }
 
     internal fun detach() {
         connection = null
+        onAppOpened = null
         isRunning.value = false
         isReady.value = false
         pairingRequest.value = null

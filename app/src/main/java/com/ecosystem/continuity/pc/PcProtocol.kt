@@ -28,8 +28,16 @@ object PcMessageType {
     const val DENIED = "DENIED"
     const val PING = "PING"
 
+    /** Відповідь на PING комп'ютера: доводить, що телефон живий, навіть коли його власні таймери сплять. */
+    const val PONG = "PONG"
+
+    /** Перепустка до посередника поза домом: text. Токен Google без вікна застосунку не оновити, а вона діє завжди. */
+    const val RELAY_KEY = "RELAY_KEY"
+
     /** Заряд телефону: size — відсотки, text — CHARGING, якщо заряджається. */
     const val BATTERY = "BATTERY"
+    /** Збій застосунку на цьому пристрої: text — стек. */
+    const val CRASH = "CRASH"
     const val CLIPBOARD = "CLIPBOARD"
     const val LOCK = "LOCK"
     const val SET_SCALE = "SET_SCALE"
@@ -86,6 +94,7 @@ data class PcMessage(
     /** NOTIFICATION і OPEN: ключ сповіщення на пристрої. */
     val key: String = "",
     val fileId: Int = 0,
+    /** Розмір файлу, заряд у відсотках, а для NOTIFICATION час появи в мілісекундах від 1970 року. */
     val size: Long = 0,
     val items: List<String> = emptyList(),
     /** FILE_START: на який FILE_GET це відповідь; 0 — файл надіслали самі. */

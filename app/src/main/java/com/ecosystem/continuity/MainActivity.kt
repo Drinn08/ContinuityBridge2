@@ -41,6 +41,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.ecosystem.continuity.pc.PcBridge.appOpened()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         updateFrom(intent)

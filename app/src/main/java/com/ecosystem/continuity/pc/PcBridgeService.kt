@@ -1,6 +1,7 @@
 package com.ecosystem.continuity.pc
 
 import android.app.Notification
+import com.ecosystem.continuity.CrashLog
 import com.ecosystem.continuity.overlay.TabletOverlay
 import com.ecosystem.continuity.services.NotificationBridge
 import android.app.PendingIntent
@@ -52,38 +53,60 @@ class PcBridgeService : Service() {
         override fun onAvailable(network: Network) = connection.retryNow()
     }
 
+    /** Екран увімкнули: людина поруч, тож шукаємо комп'ютер одразу, а не після довгої паузи. */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!PcBridge.isReady.value) connection.retryNow()
+        }
+    }
+
     private val clipWatcher by lazy { ClipWatcher(this) }
+
+    /** Android дозволив працювати у фоні. Інакше служба зупиняється, нічого не встигнувши створити. */
+    private var started = false
 
     override fun onCreate() {
         super.onCreate()
         notifications = BridgeNotifications(this, NOTIFICATION_ID, TITLE)
         offNotification = BridgeNotifications(this, OFF_NOTIFICATION_ID, TITLE)
+        val notification = notifications.buildStatus("Пошук комп'ютера...", actions())
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: RuntimeException) {
+            // Android заборонив запуск у фоні: не падаємо, а лишаємо кнопку, яка поверне зв'язок одним дотиком
+            CrashLog.note(this, "service start", e)
+            offNotification.showStatus("Android зупинив зв'язок з комп'ютером", listOf(action("Підключити", connectIntent())), ongoing = false)
+            stopSelf()
+            return
+        }
+        started = true
         offNotification.hide()
         clipWatcher.start()
-
-        val notification = notifications.buildStatus("Пошук комп'ютера...", actions())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
 
         calls = CallMonitor(this) { state, caller -> connection.sendCall(state, caller) }
         connection = PcConnection(
             this,
             onNotice = { notifications.showStatus(it, actions()) },
             onReady = {
+                NotificationBridge.ensureListening(this)
                 calls.resend()
                 NotificationBridge.resendCall()
+                connection.sendUnsent()
                 sendBattery()
+                connection.sendCrashes()
             },
             onCallCommand = ::handleCallCommand
         )
         calls.start()
         TabletOverlay.sync(this)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
-        PcBridge.attach(connection)
+        PcBridge.attach(connection, ::appOpened)
     }
 
     private fun sendBattery() {
@@ -118,14 +141,16 @@ class PcBridgeService : Service() {
         }
     }
 
+    private fun connectIntent(): PendingIntent = PendingIntent.getForegroundService(
+        this, 3, Intent(this, PcBridgeService::class.java), PendingIntent.FLAG_IMMUTABLE
+    )
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!started) return START_NOT_STICKY
         if (intent?.action == ACTION_DISCONNECT) {
             PcBridge.remember(this, false)
             // Лишаємо звичайне сповіщення, щоб так само одним дотиком підключитися знову
-            val connect = PendingIntent.getForegroundService(
-                this, 3, Intent(this, PcBridgeService::class.java), PendingIntent.FLAG_IMMUTABLE
-            )
-            offNotification.showStatus(PcBridge.STATUS_OFF, listOf(action("Підключити", connect)), ongoing = false)
+            offNotification.showStatus(PcBridge.STATUS_OFF, listOf(action("Підключити", connectIntent())), ongoing = false)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -136,14 +161,25 @@ class PcBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        if (!started) {
+            super.onDestroy()
+            return
+        }
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         unregisterReceiver(batteryReceiver)
+        unregisterReceiver(screenReceiver)
         calls.stop()
         TabletOverlay.shutdown()
         clipWatcher.stop()
         connection.stop()
         PcBridge.detach()
         super.onDestroy()
+    }
+
+    /** Екран застосунку відкрили. */
+    fun appOpened() {
+        clipWatcher.appOpened()
+        if (!PcBridge.isReady.value) connection.retryNow()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

@@ -1,5 +1,6 @@
 package com.ecosystem.continuity.pc
 
+import com.ecosystem.continuity.CrashLog
 import com.ecosystem.continuity.services.NotificationBridge
 import android.content.ClipData
 import android.content.Intent
@@ -54,6 +55,13 @@ class PcConnection(
         const val CONFIRM_TIMEOUT_MS = 110_000
         const val MIN_RETRY_MS = 2_000L
         const val MAX_RETRY_MS = 30_000L
+
+        /** Комп'ютер давно вимкнено: бережемо батарею. Екран, мережа чи нове сповіщення будять пошук одразу. */
+        const val LONG_RETRY_MS = 120_000L
+        const val LONG_RETRY_AFTER = 20
+        const val OPEN_TIMEOUT_MS = 40_000L
+        const val MAX_UNSENT = 30
+        const val UNSENT_AGE_MS = 15 * 60_000L
         const val MAX_NOTIFICATION_LENGTH = 500
         const val MAX_ADDRESSES = 8
         const val ANSWER_TIMEOUT_MS = 25_000L
@@ -92,6 +100,9 @@ class PcConnection(
     private val downloads = ConcurrentHashMap<Int, Download>()
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** Сповіщення, які прийшли, поки комп'ютер був не на зв'язку: віддаємо їх після з'єднання. */
+    private val unsent = ArrayDeque<PcMessage>()
 
     private var job: Job? = null
     private var pairingAnswer: CompletableDeferred<Boolean>? = null
@@ -140,18 +151,59 @@ class PcConnection(
         PcBridge.transfer.value = "Посилання надіслано"
     }
 
-    fun sendNotification(title: String, text: String, key: String) = send(quiet = true) {
-        it.write(
-            PcMessage(
-                PcMessageType.NOTIFICATION,
-                name = title.take(MAX_NOTIFICATION_LENGTH), text = text.take(MAX_NOTIFICATION_LENGTH),
-                key = key.take(MAX_NOTIFICATION_LENGTH)
-            )
+    fun sendNotification(title: String, text: String, key: String) {
+        val message = PcMessage(
+            PcMessageType.NOTIFICATION,
+            name = title.take(MAX_NOTIFICATION_LENGTH), text = text.take(MAX_NOTIFICATION_LENGTH),
+            key = key.take(MAX_NOTIFICATION_LENGTH), size = System.currentTimeMillis()
         )
+        if (ready == null) {
+            keepUnsent(message)
+            retryNow()
+        } else send(quiet = true) { deliver(it, message) }
+    }
+
+    private fun keepUnsent(message: PcMessage) = synchronized(unsent) {
+        // Те саме сповіщення оновилося: досить останнього тексту
+        if (message.key.isNotEmpty()) unsent.removeAll { it.key == message.key }
+        unsent.addLast(message)
+        while (unsent.size > MAX_UNSENT) unsent.removeFirst()
+    }
+
+    private fun deliver(channel: PcChannel, message: PcMessage) {
+        try {
+            channel.write(message)
+        } catch (e: IOException) {
+            keepUnsent(message)
+            throw e
+        }
+    }
+
+    /** Викликається після з'єднання: віддає те, що назбиралося, якщо воно ще не застаріло. */
+    fun sendUnsent() = send(quiet = true) { channel ->
+        val waiting = synchronized(unsent) { unsent.toList().also { unsent.clear() } }
+        for ((index, message) in waiting.withIndex()) {
+            if (System.currentTimeMillis() - message.size > UNSENT_AGE_MS) continue
+            try {
+                channel.write(message)
+            } catch (e: IOException) {
+                waiting.drop(index).forEach(::keepUnsent)
+                throw e
+            }
+        }
     }
 
     fun sendCall(state: String, caller: String) = send(quiet = true) {
         it.write(PcMessage(PcMessageType.CALL, name = caller, text = state))
+    }
+
+    /** Надсилає збережені збої на ПК і стирає їх лише після успішного запису. */
+    fun sendCrashes() {
+        val text = CrashLog.pending(context) ?: return
+        send(quiet = true) {
+            it.write(PcMessage(PcMessageType.CRASH, text = text))
+            CrashLog.clear(context)
+        }
     }
 
     fun sendBattery(percent: Int, charging: Boolean) = send(quiet = true) {
@@ -435,6 +487,7 @@ class PcConnection(
 
     private suspend fun connectLoop() {
         var retryMs = MIN_RETRY_MS
+        var failures = 0
         // Tailscale вмикаємо раз на обрив зв'язку: якщо його вимкнули навмисно, не сперечаємося
         var mayStartTailscale = true
         while (coroutineContext.isActive) {
@@ -448,6 +501,7 @@ class PcConnection(
                 val channel = open(pc)
                 if (channel != null) {
                     retryMs = MIN_RETRY_MS
+                    failures = 0
                     mayStartTailscale = true
                     PcBridge.problem.value = null
                     runSession(channel)
@@ -458,6 +512,11 @@ class PcConnection(
                 return
             } catch (e: IOException) {
                 Log.i(TAG, "Connection closed", e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                // Несподівана помилка рве лише це з'єднання, а не весь застосунок
+                CrashLog.note(context, "link", e)
             } finally {
                 ready = null
                 PcBridge.isReady.value = false
@@ -481,7 +540,9 @@ class PcConnection(
                 else "Немає зв'язку з ${pc.name}. Повтор через ${retryMs / 1000} с"
             )
             val networkChanged = withTimeoutOrNull(retryMs) { wake.receive() } != null
-            retryMs = if (networkChanged) MIN_RETRY_MS else (retryMs * 2).coerceAtMost(MAX_RETRY_MS)
+            if (!networkChanged) failures++
+            retryMs = if (networkChanged) MIN_RETRY_MS
+            else (retryMs * 2).coerceAtMost(if (failures > LONG_RETRY_AFTER) LONG_RETRY_MS else MAX_RETRY_MS)
         }
     }
 
@@ -510,7 +571,7 @@ class PcConnection(
             PcDiscovery.find(pc.certificateHash, DISCOVERY_MS).firstOrNull()?.address
                 ?.takeIf { it !in pc.addresses }
         }
-        race.enter(RELAY_DELAY_MS) { if (Relay.fresh(context)) Relay.ADDRESS else null }
+        race.enter(RELAY_DELAY_MS) { if (Relay.fresh(context, pc.relayKey)) Relay.ADDRESS else null }
         val (address, link) = race.result() ?: return null
         transport = link
         coroutineContext.ensureActive()
@@ -564,12 +625,19 @@ class PcConnection(
         @OptIn(ExperimentalCoroutinesApi::class)
         suspend fun result(): Pair<String, PcTransport>? {
             leave()
+            // Хоч би що зависло в одному з шляхів, пошук має йти далі
+            val limit = scope.launch {
+                delay(OPEN_TIMEOUT_MS)
+                winner.complete(null)
+            }
             try {
                 return winner.await()
             } catch (e: CancellationException) {
                 // Нас зупинили: переможця, якщо він устиг з'явитися, вже ніхто не забере
                 if (!winner.complete(null)) winner.getCompleted()?.second?.close()
                 throw e
+            } finally {
+                limit.cancel()
             }
         }
     }
@@ -594,7 +662,14 @@ class PcConnection(
                 coroutineContext.ensureActive()
                 when (val frame = channel.read()) {
                     is ChunkFrame -> receiveChunk(channel, incoming, frame)
-                    is MessageFrame -> handle(channel, incoming, frame.message)
+                    is MessageFrame -> try {
+                        handle(channel, incoming, frame.message)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: RuntimeException) {
+                        // Одна невдала команда (наприклад, Android не дав буфер) не має рвати зв'язок
+                        CrashLog.note(context, "command ${frame.message.type}", e)
+                    }
                 }
             }
         } finally {
@@ -609,6 +684,13 @@ class PcConnection(
     private fun handle(channel: PcChannel, incoming: MutableMap<Int, IncomingPcFile>, message: PcMessage) {
         val id = message.fileId
         when (message.type) {
+            PcMessageType.PING -> channel.write(PcMessage(PcMessageType.PONG))
+            PcMessageType.RELAY_KEY -> {
+                Relay.keyConfirmed()
+                store.load()?.let {
+                    if (it.relayKey != message.text) store.save(it.copy(relayKey = message.text))
+                }
+            }
             PcMessageType.CLIPBOARD -> {
                 ClipSync.last = message.text
                 context.getSystemService(ClipboardManager::class.java)

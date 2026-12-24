@@ -9,6 +9,12 @@ import java.io.IOException
 import java.nio.ByteBuffer
 
 class PcProtocolTest {
+    /** Назви є частиною протоколу: такі самі у Phone/Wire.cs. */
+    @Test
+    fun newTypesMatchWindows() {
+        assertEquals(listOf("PONG", "RELAY_KEY", "CRASH"), listOf(PcMessageType.PONG, PcMessageType.RELAY_KEY, PcMessageType.CRASH))
+    }
+
     private fun bytes(value: Int) = ByteArray(32) { value.toByte() }
 
     private fun reader(data: ByteArray) = PcChannel(ByteArrayInputStream(data), ByteArrayOutputStream())
