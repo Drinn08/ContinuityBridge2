@@ -9,15 +9,15 @@ import android.util.Log
 import com.ecosystem.continuity.pc.PcBridge
 import java.io.File
 
-/** Відповіді Android про встановлення, а після оновлення — повернення зв'язку з комп'ютером. */
+/** Відповіді Android про встановлення, а після оновлення чи перезавантаження — повернення зв'язку з комп'ютером. */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            File(context.cacheDir, "update.apk").delete()
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED || intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) File(context.cacheDir, "update.apk").delete()
             try {
                 PcBridge.resume(context)
             } catch (e: IllegalStateException) {
-                Log.w("UpdateReceiver", "Cannot reconnect after update", e)
+                Log.w("UpdateReceiver", "Cannot reconnect in background", e)
             }
             return
         }

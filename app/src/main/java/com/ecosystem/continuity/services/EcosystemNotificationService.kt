@@ -28,7 +28,11 @@ class EcosystemNotificationService : NotificationListenerService() {
     override fun onListenerConnected() { NotificationBridge.listener = this }
 
     override fun onListenerDisconnected() {
-        if (NotificationBridge.listener === this) NotificationBridge.listener = null
+        if (NotificationBridge.listener !== this) return
+        NotificationBridge.listener = null
+        // Кінця дзвінка ми вже не побачимо: краще прибрати його, ніж показувати вічно
+        if (NotificationBridge.call != null) NotificationBridge.callChanged(null)
+        NotificationBridge.ensureListening(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

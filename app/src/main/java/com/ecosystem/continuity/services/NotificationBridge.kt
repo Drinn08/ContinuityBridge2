@@ -2,8 +2,12 @@ package com.ecosystem.continuity.services
 
 import android.app.ActivityOptions
 import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.service.notification.NotificationListenerService
+import androidx.core.app.NotificationManagerCompat
 import com.ecosystem.continuity.pc.PcBridge
 import com.ecosystem.continuity.pc.PcCallState
 import com.ecosystem.continuity.pc.PcMessageType
@@ -26,6 +30,15 @@ data class AppCall(
 object NotificationBridge {
     @Volatile var listener: EcosystemNotificationService? = null
 
+    /** Android інколи від'єднує службу сповіщень і сам не повертає: просимо під'єднати знову. */
+    fun ensureListening(context: Context) {
+        if (listener != null) return
+        if (context.packageName !in NotificationManagerCompat.getEnabledListenerPackages(context)) return
+        runCatching {
+            NotificationListenerService.requestRebind(ComponentName(context, EcosystemNotificationService::class.java))
+        }
+    }
+
     /** Дзвінок з програми, що триває, або null. */
     @Volatile var call: AppCall? = null
         private set
@@ -47,8 +60,9 @@ object NotificationBridge {
 
     /** Відкриває сповіщення на цьому пристрої: чат, лист. */
     fun open(key: String): Boolean {
-        val intent = listener?.activeNotifications?.firstOrNull { it.key == key }?.notification?.contentIntent
-            ?: return false
+        val intent = runCatching {
+            listener?.activeNotifications?.firstOrNull { it.key == key }?.notification?.contentIntent
+        }.getOrNull() ?: return false
         return send(intent)
     }
 

@@ -41,9 +41,9 @@ enum class PcPermission(val title: String, val text: String, val short: String) 
     }
 
     companion object {
-        /** Фон не показуємо на головній: без цього дозволу все працює, лише рідше. */
+        /** Фон теж показуємо: без нього Samsung присипляє зв'язок, і сповіщення губляться. */
         fun missing(context: Context): List<PcPermission> =
-            entries.filter { it != BACKGROUND && !it.isGranted(context) }
+            entries.filter { !it.isGranted(context) }
     }
 }
 

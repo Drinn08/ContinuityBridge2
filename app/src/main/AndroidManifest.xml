@@ -41,6 +41,8 @@
         tools:targetApi="tiramisu" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Після перезавантаження зв'язок з комп'ютером повертається сам -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -49,6 +51,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
+        android:name="com.ecosystem.continuity.App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Continuity Bridge"
@@ -113,6 +116,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 

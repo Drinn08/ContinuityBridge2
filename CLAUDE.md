@@ -18,6 +18,7 @@ app/src/main/java/com/ecosystem/continuity/
 ├── pc/        # phone↔PC: PcConnection (link, files), PcProtocol (wire format), PcDiscovery, Tailscale,
 │              #   PcBridge (state for UI), PcBridgeService, PhoneStorage (phone files for PC), CallMonitor, PcTileService
 ├── core/      # phone↔phone: BridgeConnection (Nearby), TrustStore, PairingCrypto, EcosystemPacket
+├── CrashLog.kt  # crashes and survived errors: crash.log for adb, sent to the PC as CRASH; never put user data there
 ├── services/  # EcosystemNotificationService: sends notifications to both sides
 ├── ui/        # HomeScreen, SettingsScreen, PcFilesScreen, PhoneScreen, shared parts in Components
 └── update/    # auto-update from GitHub Releases

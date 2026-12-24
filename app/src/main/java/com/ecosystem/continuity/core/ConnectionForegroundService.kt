@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import com.ecosystem.continuity.CrashLog
 
 /** Тримає міст активним у фоні та обробляє пакети з іншого пристрою. */
 class ConnectionForegroundService : Service() {
@@ -17,26 +18,36 @@ class ConnectionForegroundService : Service() {
 
     private lateinit var notifications: BridgeNotifications
     private lateinit var connection: BridgeConnection
+    private var started = false
 
     override fun onCreate() {
         super.onCreate()
         notifications = BridgeNotifications(this, NOTIFICATION_ID, "Continuity Bridge")
 
         val notification = notifications.buildStatus("Пошук пристрою екосистеми...")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: RuntimeException) {
+            // Android не дозволив відновити службу у фоні: не падаємо
+            CrashLog.note(this, "bridge start", e)
+            stopSelf()
+            return
         }
+        started = true
 
         connection = BridgeConnection(this, notifications::showStatus, ::handlePacket)
         Bridge.attach(connection)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!started) return START_NOT_STICKY
         // Також спрацьовує при повторному натисканні кнопки, коли дозволи вже надано
         connection.start()
         return START_STICKY
@@ -56,8 +67,10 @@ class ConnectionForegroundService : Service() {
     }
 
     override fun onDestroy() {
-        connection.stop()
-        Bridge.detach()
+        if (started) {
+            connection.stop()
+            Bridge.detach()
+        }
         super.onDestroy()
     }
 

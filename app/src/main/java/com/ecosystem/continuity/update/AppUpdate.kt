@@ -110,6 +110,13 @@ object AppUpdate {
             } catch (e: IOException) {
                 Log.w(TAG, "Update failed", e)
                 status.value = "Не вдалося оновити. Спробуйте ще раз"
+            } catch (e: IllegalStateException) {
+                // Відповідь встановлювача Android: забагато сесій або сесію закрито
+                Log.w(TAG, "Installer refused", e)
+                status.value = "Android не прийняв оновлення. Спробуйте ще раз"
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Installer refused", e)
+                status.value = "Android заборонив встановлення. Перевірте дозвіл"
             }
         }
     }

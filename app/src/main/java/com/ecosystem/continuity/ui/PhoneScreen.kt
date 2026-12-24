@@ -1,5 +1,6 @@
 package com.ecosystem.continuity.ui
 
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ecosystem.continuity.core.Bridge
+import com.ecosystem.continuity.core.ConnectionForegroundService
 import com.ecosystem.continuity.core.EcosystemPacket
 import com.ecosystem.continuity.core.PacketType
 import com.ecosystem.continuity.core.PairingRequest
@@ -130,6 +132,14 @@ private fun DeviceButtons(enabled: Boolean) {
             enabled = enabled,
             modifier = Modifier.weight(1f)
         ) { Text("Забути пристрої") }
+    }
+    if (enabled) {
+        val context = LocalContext.current
+        // Без кнопки пошук поруч тривав би до перезавантаження і їв батарею
+        OutlinedButton(
+            onClick = { context.stopService(Intent(context, ConnectionForegroundService::class.java)) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Вимкнути міст") }
     }
 }
 
