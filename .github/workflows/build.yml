@@ -5,6 +5,10 @@ on:
     branches: [ "main", "feature/**" ]
   workflow_dispatch:
 
+# Записувати в репозиторій можуть лише завдання, яким це дозволено окремо
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -95,7 +99,7 @@ jobs:
         run: gradle assembleDebug assembleDebugAndroidTest || { sleep 60; gradle assembleDebug assembleDebugAndroidTest; }
 
       - name: Run on emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2
         with:
           api-level: 34
           arch: x86_64
