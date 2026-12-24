@@ -60,6 +60,10 @@ class PcConnection(
         const val LONG_RETRY_MS = 120_000L
         const val LONG_RETRY_AFTER = 20
         const val OPEN_TIMEOUT_MS = 40_000L
+
+        /** Через посередника, хоча комп'ютер уже поруч: як часто пробуємо перейти на пряме з'єднання. */
+        const val MIN_HOME_CHECK_MS = 20_000L
+        const val MAX_HOME_CHECK_MS = 10 * 60_000L
         const val MAX_UNSENT = 30
         const val UNSENT_AGE_MS = 15 * 60_000L
         const val MAX_NOTIFICATION_LENGTH = 500
@@ -582,6 +586,8 @@ class PcConnection(
         // Нові адреси комп'ютера запам'ятовуємо, найсвіжіші першими
         val addresses = (listOf(address) + answer.items + pc.addresses).filter { it != Relay.ADDRESS }.distinct().take(MAX_ADDRESSES)
         if (addresses != pc.addresses) store.save(pc.copy(name = answer.name, addresses = addresses))
+        viaRelay = address == Relay.ADDRESS
+        if (!viaRelay) homeCheckMs = MIN_HOME_CHECK_MS
         PcBridge.route.value = when {
             address == Relay.ADDRESS -> "через інтернет"
             Tailscale.isAddress(address) -> "Tailscale"
@@ -642,6 +648,34 @@ class PcConnection(
         }
     }
 
+    @Volatile private var viaRelay = false
+
+    /** Росте між спробами й скидається лише прямим з'єднанням, щоб невдалий перехід не смикав зв'язок. */
+    private var homeCheckMs = MIN_HOME_CHECK_MS
+
+    /** Вдома пряме з'єднання в рази швидше за посередника, тож повертаємось на нього, щойно комп'ютер стає досяжним. */
+    private suspend fun returnHome(busy: () -> Boolean) {
+        while (true) {
+            // Нова мережа (наприклад, домашній Wi-Fi) будить одразу
+            withTimeoutOrNull(homeCheckMs) { wake.receive() }
+            homeCheckMs = (homeCheckMs * 2).coerceAtMost(MAX_HOME_CHECK_MS)
+            if (busy()) continue
+            val pc = store.load() ?: return
+            if (!isNear(pc) || busy()) continue
+            Log.i(TAG, "PC is near, leaving the relay")
+            transport?.close()
+            retryNow()
+            return
+        }
+    }
+
+    private fun isNear(pc: SavedPc): Boolean {
+        val found = PcDiscovery.find(pc.certificateHash, DISCOVERY_MS).map { it.address }
+        return (found + pc.addresses).distinct().filterNot { Tailscale.isAddress(it) }.any { address ->
+            runCatching { PcTransport.connect(address, PairingCrypto.decode(pc.certificateHash)).close() }.isSuccess
+        }
+    }
+
     private suspend fun runSession(channel: PcChannel) {
         val incoming = mutableMapOf<Int, IncomingPcFile>()
         ready = channel
@@ -656,6 +690,9 @@ class PcConnection(
             } catch (e: IOException) {
                 transport?.close()
             }
+        }
+        val home = scope.launch {
+            if (viaRelay) returnHome { incoming.isNotEmpty() || outgoing.isNotEmpty() || downloads.isNotEmpty() }
         }
         try {
             while (true) {
@@ -674,6 +711,7 @@ class PcConnection(
             }
         } finally {
             ping.cancel()
+            home.cancel()
             incoming.values.forEach { it.abort() }
             outgoing.clear()
             questions.values.forEach { it.completeExceptionally(PcFileException(PcFileError.FAILED)) }
