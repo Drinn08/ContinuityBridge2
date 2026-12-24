@@ -61,8 +61,8 @@ fun HomeScreen(onFiles: () -> Unit, onSettings: () -> Unit) {
             AddPc()
         } else {
             PermissionBanner(onSettings)
-            ClipboardBanner()
             Actions(context, isReady, onFiles)
+            ClipboardBanner()
         }
     }
 }
