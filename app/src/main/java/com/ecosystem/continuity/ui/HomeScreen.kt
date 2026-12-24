@@ -8,7 +8,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,12 +84,14 @@ private fun StatusCard() {
     val problem by PcBridge.problem.collectAsState()
     val colors = MaterialTheme.colorScheme
 
+    // Коли зв'язок з'являється, картка заливається зеленим, а значок пружно підскакує
+    val glass by animateColorAsState(if (isReady) colors.primaryContainer else colors.surfaceContainer, tween(500), label = "status")
+    val pop by animateFloatAsState(if (isReady) 1f else 0.92f, spring(dampingRatio = 0.35f, stiffness = 300f), label = "pop")
+    val shape = RoundedCornerShape(32.dp)
     Card(
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isReady) colors.primaryContainer else colors.surfaceContainerHigh
-        ),
-        modifier = Modifier.fillMaxWidth()
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = glass, contentColor = colors.onSurface),
+        modifier = Modifier.fillMaxWidth().glassEdge(shape)
     ) {
         Column(
             modifier = Modifier.padding(24.dp).animateContentSize(),
@@ -93,10 +100,10 @@ private fun StatusCard() {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically
             ) {
-                Badge(
+                Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }) { Badge(
                     R.drawable.ic_computer, if (isReady) Tint.Green else colors.surfaceContainerHighest,
                     if (isReady) Tint.Ink else colors.onSurface, size = 56
-                )
+                ) }
                 Column {
                     Text(pcName ?: "Комп'ютер ще не додано", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -113,9 +120,7 @@ private fun StatusCard() {
             if (transfer.isNotEmpty()) {
                 Text(transfer, style = MaterialTheme.typography.bodyMedium)
                 PROGRESS.find(transfer)?.let { match ->
-                    LinearProgressIndicator(
-                        progress = { match.groupValues[1].toInt() / 100f }, modifier = Modifier.fillMaxWidth()
-                    )
+                    WavyProgress(match.groupValues[1].toInt() / 100f, if (isReady) Tint.Green else colors.primary)
                 }
             }
             if (!isReady) problem?.let { ProblemHelp(it) }
@@ -176,22 +181,22 @@ private fun Actions(context: Context, isReady: Boolean, onFiles: () -> Unit) {
     ) { uris -> if (uris.isNotEmpty()) PcBridge.sendFiles(uris) }
 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ActionTile("Файли ПК", R.drawable.ic_folder, Tint.Blue, isReady, Modifier.weight(1f), onFiles)
-        ActionTile("Надіслати файл", R.drawable.ic_upload, Tint.Amber, isReady, Modifier.weight(1f)) {
+        ActionTile("Файли ПК", R.drawable.ic_folder, Tint.Blue, isReady, Modifier.weight(1f).appear(1), onFiles)
+        ActionTile("Надіслати файл", R.drawable.ic_upload, Tint.Amber, isReady, Modifier.weight(1f).appear(2)) {
             filePicker.launch(arrayOf("*/*"))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ActionTile("Надіслати буфер", R.drawable.ic_clipboard, Tint.Violet, isReady, Modifier.weight(1f)) {
+        ActionTile("Надіслати буфер", R.drawable.ic_clipboard, Tint.Violet, isReady, Modifier.weight(1f).appear(3)) {
             val text = context.clipboardText()
             if (text.isNotBlank()) PcBridge.sendClipboard(text)
             else context.startActivity(Intent(context, com.ecosystem.continuity.pc.ClipSendActivity::class.java))   // можливо, там картинка
         }
-        ActionTile("Заблокувати", R.drawable.ic_lock, Tint.Red, isReady, Modifier.weight(1f)) { PcBridge.lockPc() }
+        ActionTile("Заблокувати", R.drawable.ic_lock, Tint.Red, isReady, Modifier.weight(1f).appear(4)) { PcBridge.lockPc() }
     }
     // Працює і без зв'язку з комп'ютером: папка лежить на Google Диску
     if (sharedFolder.isNotEmpty()) {
-        ActionTile("Спільна папка", R.drawable.ic_cloud, Tint.Green, enabled = true, modifier = Modifier.fillMaxWidth()) {
+        ActionTile("Спільна папка", R.drawable.ic_cloud, Tint.Green, enabled = true, modifier = Modifier.fillMaxWidth().appear(5)) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharedFolder)))
         }
     }
@@ -231,9 +236,11 @@ private fun UpdateBanner() {
 @Composable
 private fun Banner(title: String, text: String, buttons: @Composable RowScope.() -> Unit) {
     Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-        modifier = Modifier.fillMaxWidth()
+        shape = CardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+        ),
+        modifier = Modifier.fillMaxWidth().glassEdge(CardShape)
     ) {
         Column(modifier = Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

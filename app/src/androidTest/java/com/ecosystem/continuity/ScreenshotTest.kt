@@ -38,7 +38,13 @@ class ScreenshotTest {
     }
 
     private fun waitFor(text: String) {
-        val found = device.wait(Until.findObject(By.text(text)), 60_000)
+        var found = device.wait(Until.findObject(By.text(text)), 60_000)
+        // Повільний емулятор міг погасити екран або закрити його чужим вікном: будимо й чекаємо ще
+        if (found == null) {
+            device.wakeUp()
+            device.executeShellCommand("wm dismiss-keyguard")
+            found = device.wait(Until.findObject(By.text(text)), 60_000)
+        }
         // Знімок показує, що було замість очікуваного
         if (found == null) shot("0-missing")
         assertNotNull("Немає на екрані: $text", found)

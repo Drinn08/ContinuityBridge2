@@ -1,6 +1,9 @@
 package com.ecosystem.continuity.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
@@ -23,17 +26,29 @@ fun MainScreen() {
     }
     pairingRequest?.let { PcPairingDialog(it.code) }
 
-    when {
-        screen == Screen.SETTINGS -> {
-            BackHandler { screen = Screen.HOME }
-            SettingsScreen(onBack = { screen = Screen.HOME }, onPhones = { screen = Screen.PHONES })
+    // Зв'язок обірвався посеред перегляду: поки його немає, показуємо головну
+    val shown = if (screen == Screen.FILES && !isReady) Screen.HOME else screen
+    // Глибший екран в'їжджає справа, назад - зліва
+    AnimatedContent(
+        targetState = shown,
+        transitionSpec = {
+            val side = if (targetState.ordinal > initialState.ordinal) 1 else -1
+            (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { side * it / 4 } + fadeIn(tween(220)))
+                .togetherWith(slideOutHorizontally(tween(220)) { -side * it / 6 } + fadeOut(tween(140)))
+        },
+        label = "screen"
+    ) { now ->
+        when (now) {
+            Screen.SETTINGS -> {
+                BackHandler { screen = Screen.HOME }
+                SettingsScreen(onBack = { screen = Screen.HOME }, onPhones = { screen = Screen.PHONES })
+            }
+            Screen.PHONES -> {
+                BackHandler { screen = Screen.SETTINGS }
+                PhoneScreen(onBack = { screen = Screen.SETTINGS })
+            }
+            Screen.FILES -> PcFilesScreen(onClose = { screen = Screen.HOME })
+            Screen.HOME -> HomeScreen(onFiles = { screen = Screen.FILES }, onSettings = { screen = Screen.SETTINGS })
         }
-        screen == Screen.PHONES -> {
-            BackHandler { screen = Screen.SETTINGS }
-            PhoneScreen(onBack = { screen = Screen.SETTINGS })
-        }
-        // Зв'язок обірвався посеред перегляду: поки його немає, показуємо головну
-        screen == Screen.FILES && isReady -> PcFilesScreen(onClose = { screen = Screen.HOME })
-        else -> HomeScreen(onFiles = { screen = Screen.FILES }, onSettings = { screen = Screen.SETTINGS })
     }
 }

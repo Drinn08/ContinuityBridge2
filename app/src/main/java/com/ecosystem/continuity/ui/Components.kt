@@ -3,6 +3,7 @@ package com.ecosystem.continuity.ui
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,41 +35,45 @@ object Tint {
     val Ink = Color(0xFF16141C)
 }
 
+// surfaceContainer, primaryContainer і tertiaryContainer напівпрозорі: це скло над плямами GlassBackground.
+// Вікна й меню беруть surfaceContainerHigh, тому він суцільний
 private val Dark = darkColorScheme(
     primary = Color.White, onPrimary = Tint.Ink,
-    primaryContainer = Color(0xFF13291E), onPrimaryContainer = Color.White,
+    primaryContainer = Color(0x4D48CF85), onPrimaryContainer = Color.White,
     secondary = Color.White, onSecondary = Tint.Ink,
     secondaryContainer = Color(0xFF2A2B30), onSecondaryContainer = Color.White,
     tertiary = Tint.Amber, onTertiary = Tint.Ink,
-    tertiaryContainer = Color(0xFF302411), onTertiaryContainer = Color(0xFFFFE6C2),
+    tertiaryContainer = Color(0x40FFB040), onTertiaryContainer = Color(0xFFFFE6C2),
     background = Color.Black, onBackground = Color.White,
     surface = Color.Black, onSurface = Color.White,
     surfaceVariant = Color(0xFF2A2B30), onSurfaceVariant = Color(0xFFAAAAB0),
     surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF111215),
-    surfaceContainer = Color(0xFF1A1B1F), surfaceContainerHigh = Color(0xFF1A1B1F), surfaceContainerHighest = Color(0xFF2C2D33),
+    surfaceContainer = Color(0x1FFFFFFF), surfaceContainerHigh = Color(0xFF1A1B1F), surfaceContainerHighest = Color(0x26FFFFFF),
     surfaceTint = Color.Transparent, outline = Color(0xFF5A5B63), outlineVariant = Color(0xFF34353B),
     error = Tint.Red, onError = Tint.Ink
 )
 
 private val Light = lightColorScheme(
     primary = Color(0xFF1A1A1A), onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDF5E7), onPrimaryContainer = Color(0xFF1A1A1A),
+    primaryContainer = Color(0x6648CF85), onPrimaryContainer = Color(0xFF1A1A1A),
     secondary = Color(0xFF1A1A1A), onSecondary = Color.White,
     secondaryContainer = Color(0xFFE6E7EB), onSecondaryContainer = Color(0xFF1A1A1A),
     tertiary = Color(0xFF8A5A00), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFEFD6), onTertiaryContainer = Color(0xFF3D2A06),
+    tertiaryContainer = Color(0xB3FFE6BC), onTertiaryContainer = Color(0xFF3D2A06),
     background = Color(0xFFF1F2F5), onBackground = Color(0xFF1A1A1A),
     surface = Color(0xFFF1F2F5), onSurface = Color(0xFF1A1A1A),
     surfaceVariant = Color(0xFFE6E7EB), onSurfaceVariant = Color(0xFF5F5F66),
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-    surfaceContainer = Color.White, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFE6E7EB),
+    surfaceContainer = Color(0xA6FFFFFF), surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0x14000000),
     surfaceTint = Color.Transparent, outline = Color(0xFFA0A1A8), outlineVariant = Color(0xFFD9DADF)
 )
 
 /** Вигляд спільний з острівцем на ПК; світла чи темна тема — як у системі. */
 @Composable
 fun ContinuityTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light) {
+        GlassBackground { content() }
+    }
 }
 
 /** Значок у кольоровому квадратику із заокругленими кутами. */
@@ -92,6 +97,8 @@ fun Page(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -102,7 +109,8 @@ fun Page(
                         }
                     }
                 },
-                actions = actions
+                actions = actions,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
             )
         }
     ) { padding ->
@@ -121,15 +129,18 @@ fun Page(
 fun ActionTile(
     title: String, @DrawableRes icon: Int, color: Color, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
+    val touch = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(pressCorner(touch, 28.dp))
     Card(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(24.dp),
+        interactionSource = touch,
+        shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
-        modifier = modifier.height(116.dp)
+        modifier = modifier.height(116.dp).glassEdge(shape)
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -153,9 +164,9 @@ fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
             modifier = Modifier.padding(start = 8.dp, top = 8.dp)
         )
         Card(
-            shape = RoundedCornerShape(24.dp),
+            shape = CardShape,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().glassEdge(CardShape),
             content = content
         )
     }
