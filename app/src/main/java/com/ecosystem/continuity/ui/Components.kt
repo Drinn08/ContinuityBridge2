@@ -1,7 +1,6 @@
 package com.ecosystem.continuity.ui
 
 import android.content.Context
-import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -19,22 +18,67 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
-/** Material You: кольори зі шпалер (Android 12+), світла чи темна тема — як у системі. */
+/** Кольори дій: ті самі, що на острівці ПК (Tint у Parts.cs). Ink — значок поверх кольору. */
+object Tint {
+    val Green = Color(0xFF48CF85)
+    val Blue = Color(0xFF60A5FA)
+    val Amber = Color(0xFFFFB040)
+    val Violet = Color(0xFFA68CFF)
+    val Red = Color(0xFFFF5C5C)
+    val Ink = Color(0xFF16141C)
+}
+
+private val Dark = darkColorScheme(
+    primary = Color.White, onPrimary = Tint.Ink,
+    primaryContainer = Color(0xFF13291E), onPrimaryContainer = Color.White,
+    secondary = Color.White, onSecondary = Tint.Ink,
+    secondaryContainer = Color(0xFF2A2B30), onSecondaryContainer = Color.White,
+    tertiary = Tint.Amber, onTertiary = Tint.Ink,
+    tertiaryContainer = Color(0xFF302411), onTertiaryContainer = Color(0xFFFFE6C2),
+    background = Color.Black, onBackground = Color.White,
+    surface = Color.Black, onSurface = Color.White,
+    surfaceVariant = Color(0xFF2A2B30), onSurfaceVariant = Color(0xFFAAAAB0),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF111215),
+    surfaceContainer = Color(0xFF1A1B1F), surfaceContainerHigh = Color(0xFF1A1B1F), surfaceContainerHighest = Color(0xFF2C2D33),
+    surfaceTint = Color.Transparent, outline = Color(0xFF5A5B63), outlineVariant = Color(0xFF34353B),
+    error = Tint.Red, onError = Tint.Ink
+)
+
+private val Light = lightColorScheme(
+    primary = Color(0xFF1A1A1A), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDDF5E7), onPrimaryContainer = Color(0xFF1A1A1A),
+    secondary = Color(0xFF1A1A1A), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6E7EB), onSecondaryContainer = Color(0xFF1A1A1A),
+    tertiary = Color(0xFF8A5A00), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFEFD6), onTertiaryContainer = Color(0xFF3D2A06),
+    background = Color(0xFFF1F2F5), onBackground = Color(0xFF1A1A1A),
+    surface = Color(0xFFF1F2F5), onSurface = Color(0xFF1A1A1A),
+    surfaceVariant = Color(0xFFE6E7EB), onSurfaceVariant = Color(0xFF5F5F66),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color.White, surfaceContainerHighest = Color(0xFFE6E7EB),
+    surfaceTint = Color.Transparent, outline = Color(0xFFA0A1A8), outlineVariant = Color(0xFFD9DADF)
+)
+
+/** Вигляд спільний з острівцем на ПК; світла чи темна тема — як у системі. */
 @Composable
 fun ContinuityTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+}
+
+/** Значок у кольоровому квадратику із заокругленими кутами. */
+@Composable
+fun Badge(@DrawableRes icon: Int, color: Color, ink: Color = Tint.Ink, size: Int = 40) {
+    Surface(shape = RoundedCornerShape((size * 0.32f).dp), color = color, contentColor = ink, modifier = Modifier.size(size.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size((size / 2).dp))
+        }
     }
-    MaterialTheme(colorScheme = colors, content = content)
 }
 
 /** Екран із заголовком, кнопкою «назад» і вмістом, що прокручується. */
@@ -50,7 +94,7 @@ fun Page(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -72,23 +116,27 @@ fun Page(
     }
 }
 
-/** Велика плитка дії. */
+/** Велика плитка дії. Без зв'язку колір значка гасне. */
 @Composable
 fun ActionTile(
-    title: String, @DrawableRes icon: Int, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit
+    title: String, @DrawableRes icon: Int, color: Color, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
     Card(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        modifier = modifier.height(104.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        modifier = modifier.height(116.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(painterResource(icon), contentDescription = null)
+            if (enabled) Badge(icon, color)
+            else Badge(icon, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -101,7 +149,7 @@ fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp, top = 8.dp)
         )
         Card(

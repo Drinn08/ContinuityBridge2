@@ -117,7 +117,7 @@ private fun PermissionsGroup() {
                     if (granted[permission] == true) {
                         Icon(
                             Icons.Filled.Check, contentDescription = "Надано",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = Tint.Green
                         )
                     } else {
                         Text("Надати", color = MaterialTheme.colorScheme.primary)

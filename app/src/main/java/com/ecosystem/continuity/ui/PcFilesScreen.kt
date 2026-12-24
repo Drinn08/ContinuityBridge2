@@ -127,7 +127,7 @@ private fun EntryRow(entry: PcFileEntry, onClick: () -> Unit) {
         Icon(
             painterResource(if (entry.dir) R.drawable.ic_folder else R.drawable.ic_file),
             contentDescription = null,
-            tint = if (entry.dir) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            tint = if (entry.dir) Tint.Blue else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(text = entry.label.ifEmpty { entry.name }, maxLines = 2, overflow = TextOverflow.Ellipsis)

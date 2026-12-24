@@ -19,7 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ecosystem.continuity.R
 import com.ecosystem.continuity.pc.FoundPc
@@ -49,7 +49,7 @@ fun HomeScreen(onFiles: () -> Unit, onSettings: () -> Unit) {
         title = "Continuity Bridge",
         actions = {
             IconButton(onClick = onSettings) {
-                BadgedBox(badge = { if (update != null) Badge() }) {
+                BadgedBox(badge = { if (update != null) androidx.compose.material3.Badge() }) {
                     Icon(Icons.Filled.SettingsIcon, contentDescription = "Налаштування")
                 }
             }
@@ -93,24 +93,20 @@ private fun StatusCard() {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (isReady) colors.primary else colors.surfaceContainerHighest,
-                    modifier = Modifier.size(56.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_computer), null, modifier = Modifier.size(28.dp))
-                    }
-                }
+                Badge(
+                    R.drawable.ic_computer, if (isReady) Tint.Green else colors.surfaceContainerHighest,
+                    if (isReady) Tint.Ink else colors.onSurface, size = 56
+                )
                 Column {
-                    Text(pcName ?: "Комп'ютер ще не додано", style = MaterialTheme.typography.headlineSmall)
+                    Text(pcName ?: "Комп'ютер ще не додано", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
                         text = when {
                             isReady -> "На зв'язку · $route"
                             problem != null -> "Немає зв'язку"
                             else -> status
                         },
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
                     )
                 }
             }
@@ -180,22 +176,22 @@ private fun Actions(context: Context, isReady: Boolean, onFiles: () -> Unit) {
     ) { uris -> if (uris.isNotEmpty()) PcBridge.sendFiles(uris) }
 
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ActionTile("Файли ПК", R.drawable.ic_folder, isReady, Modifier.weight(1f), onFiles)
-        ActionTile("Надіслати файл", R.drawable.ic_upload, isReady, Modifier.weight(1f)) {
+        ActionTile("Файли ПК", R.drawable.ic_folder, Tint.Blue, isReady, Modifier.weight(1f), onFiles)
+        ActionTile("Надіслати файл", R.drawable.ic_upload, Tint.Amber, isReady, Modifier.weight(1f)) {
             filePicker.launch(arrayOf("*/*"))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ActionTile("Надіслати буфер", R.drawable.ic_clipboard, isReady, Modifier.weight(1f)) {
+        ActionTile("Надіслати буфер", R.drawable.ic_clipboard, Tint.Violet, isReady, Modifier.weight(1f)) {
             val text = context.clipboardText()
             if (text.isNotBlank()) PcBridge.sendClipboard(text)
             else context.startActivity(Intent(context, com.ecosystem.continuity.pc.ClipSendActivity::class.java))   // можливо, там картинка
         }
-        ActionTile("Заблокувати", R.drawable.ic_lock, isReady, Modifier.weight(1f)) { PcBridge.lockPc() }
+        ActionTile("Заблокувати", R.drawable.ic_lock, Tint.Red, isReady, Modifier.weight(1f)) { PcBridge.lockPc() }
     }
     // Працює і без зв'язку з комп'ютером: папка лежить на Google Диску
     if (sharedFolder.isNotEmpty()) {
-        ActionTile("Спільна папка", R.drawable.ic_cloud, enabled = true, modifier = Modifier.fillMaxWidth()) {
+        ActionTile("Спільна папка", R.drawable.ic_cloud, Tint.Green, enabled = true, modifier = Modifier.fillMaxWidth()) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharedFolder)))
         }
     }
