@@ -88,6 +88,11 @@ fun SettingsScreen(onBack: () -> Unit, onPhones: () -> Unit) {
                 com.ecosystem.continuity.overlay.TabletOverlay.setEnabled(context, on.value)
             }
         }
+        SettingsGroup("Режим очікування") {
+            SettingsRow("Годинник на планшеті", "Вмикається, коли планшет 3 хвилини без діла. Вибір заставки") {
+                runCatching { context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
+            }
+        }
         SettingsGroup("Інші пристрої") {
             SettingsRow("Інший телефон або планшет", "Сповіщення й буфер між двома Android", onClick = onPhones)
         }

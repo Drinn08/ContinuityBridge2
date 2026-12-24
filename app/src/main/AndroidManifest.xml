@@ -144,6 +144,19 @@
             </intent-filter>
         </service>
 
+        <!-- Режим очікування: годинник, коли планшет простоює -->
+        <service
+            android:name=".overlay.ClockDream"
+            android:exported="true"
+            android:label="Годинник Continuity"
+            android:icon="@mipmap/ic_launcher"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- Служба перехоплення сповіщень -->
         <service
             android:name=".services.EcosystemNotificationService"
