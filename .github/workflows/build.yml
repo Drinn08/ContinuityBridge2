@@ -111,6 +111,32 @@ jobs:
           name: Screenshots
           path: shots
 
+  # Кладе свіжі знімки в окрему гілку ci-screenshots: їх видно без входу в GitHub. На них лише вигадані дані.
+  # Щоразу один коміт замість попереднього, тому історія не росте
+  publish-screens:
+    needs: screens
+    if: always() && needs.screens.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download screenshots
+        uses: actions/download-artifact@v4
+        with:
+          name: Screenshots
+          path: shots
+
+      - name: Push to ci-screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          echo "$GITHUB_REF_NAME $GITHUB_SHA" > commit.txt
+          git init -q -b ci-screenshots
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Screens of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-screenshots
+
   # Публікує версію для автооновлення. Лише з постійним ключем і лише раз на кожну версію
   release:
     needs: [build, screens]
