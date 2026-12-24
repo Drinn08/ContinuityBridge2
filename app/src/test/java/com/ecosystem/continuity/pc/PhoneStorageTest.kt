@@ -16,6 +16,22 @@ class PhoneStorageTest {
     }
 
     @Test
+    fun cleansOnlyOwnOldPartialFiles() {
+        val folder = Files.createTempDirectory("storage").toFile()
+        try {
+            val old = System.currentTimeMillis() - 2 * 24 * 60 * 60 * 1000L
+            val stale = File(folder, ".continuity123.part").apply { writeText("x"); setLastModified(old) }
+            val recent = File(folder, ".continuity456.part").apply { writeText("x") }
+            val users = File(folder, "movie.part").apply { writeText("x"); setLastModified(old) }
+            PhoneStorage.cleanUp(folder)
+            assertFalse(stale.exists())
+            assertTrue(recent.exists() && users.exists())
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
     fun picksFreeName() {
         val folder = Files.createTempDirectory("storage").toFile()
         try {

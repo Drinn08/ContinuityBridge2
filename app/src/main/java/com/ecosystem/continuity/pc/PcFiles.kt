@@ -76,7 +76,7 @@ class DownloadedPcFile(context: Context, name: String, size: Long) : IncomingPcF
 /** Файл у конкретній папці телефону, яку вибрали на комп'ютері. */
 class FolderPcFile(private val context: Context, private val folder: File, name: String, size: Long) :
     IncomingPcFile(name, size) {
-    private val temporary = File.createTempFile(".continuity", ".part", folder)
+    private val temporary = PhoneStorage.cleanUp(folder).let { File.createTempFile(".continuity", ".part", folder) }
     override val output: OutputStream = temporary.outputStream()
 
     override fun publish(): Uri {

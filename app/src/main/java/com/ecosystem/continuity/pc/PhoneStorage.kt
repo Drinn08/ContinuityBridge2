@@ -48,6 +48,15 @@ class PhoneStorage(private val context: Context, private val roots: () -> List<S
             name.isNotBlank() && name != "." && name != ".." && name.length <= 255 &&
                 name.none { it == '/' || it == '\\' || it.code < 32 }
 
+        /** Якщо Android закрив застосунок посеред передачі, недокачаний файл лишався назавжди. Чіпаємо лише свої й лише давні. */
+        fun cleanUp(folder: File) {
+            folder.listFiles { file -> PARTIAL.matches(file.name) && System.currentTimeMillis() - file.lastModified() > PARTIAL_KEEP_MS }
+                ?.forEach { it.delete() }
+        }
+
+        private val PARTIAL = Regex("""\.continuity\d+\.part""")
+        private const val PARTIAL_KEEP_MS = 24 * 60 * 60 * 1000L
+
         fun freeFile(folder: File, name: String): File {
             var file = File(folder, name)
             val stem = name.substringBeforeLast('.', name)
