@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Журнали збоїв не йдуть у резервну копію Google (Android 11 і старіші) -->
+<full-backup-content>
+    <exclude domain="external" path="crash.log" />
+    <exclude domain="file" path="crash-pending.txt" />
+</full-backup-content>

@@ -30,6 +30,7 @@ object CrashLog {
             write(app, System.currentTimeMillis(), thread.name, error.stackTraceToString())
             system?.uncaughtException(thread, error)
         }
+        File(app.filesDir, "crash-pending.txt").delete()   // лишився від 1.24 і 1.25, тепер лежить поза резервною копією
         try {
             checkLastExits(app)
         } catch (e: RuntimeException) {

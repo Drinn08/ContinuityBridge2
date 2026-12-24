@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Те саме для Android 12 і новіших: і копія в Google, і перенесення на новий телефон -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="crash.log" />
+        <exclude domain="file" path="crash-pending.txt" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="external" path="crash.log" />
+        <exclude domain="file" path="crash-pending.txt" />
+    </device-transfer>
+</data-extraction-rules>
