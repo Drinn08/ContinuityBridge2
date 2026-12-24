@@ -96,13 +96,15 @@ class ClockDream : DreamService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
-        right.addView(time)
-        right.addView(date)
+        val full = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        right.addView(time, full)
+        right.addView(date, full)
         right.addView(status, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(26); gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL })
+        // Ширина праворуч задана наперед: інакше напис міряється за першим коротким текстом і обрізається
         column.addView(right, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            if (wide) dp(560) else LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { if (wide) marginStart = dp(64) else topMargin = dp(24) })
 
         root.addView(column, FrameLayout.LayoutParams(
