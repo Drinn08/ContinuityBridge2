@@ -70,6 +70,8 @@ class ClipSendActivity : ComponentActivity() {
 
     private fun deliverImage(uri: android.net.Uri?) {
         if (uri == null) return done("У буфері немає картинки")
+        // Вікно відкрите для «Поділитися» з інших програм: інакше чужа програма могла б підсунути внутрішній файл застосунку
+        if (uri.scheme != "content" || uri.authority.orEmpty().substringAfterLast('@').startsWith(packageName)) return done("Цю картинку надіслати не можна")
         if (auto && (uri.toString() == ClipSync.last || !PcBridge.isReady.value)) return done("")
         scope.launch {
             if (!PcBridge.isReady.value) {
