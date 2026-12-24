@@ -24,7 +24,7 @@ object Relay {
     /** Умовна адреса в змаганні шляхів. */
     const val ADDRESS = "relay"
     private const val URL = "wss://continuity-relay.continuityrelay.workers.dev/phone"
-    private const val READY_TIMEOUT_S = 12L
+    private const val READY_TIMEOUT_S = 25L
     private const val TOKEN_TIMEOUT_MS = 5_000L
 
     /** OkHttp розриває з'єднання, коли в черзі понад 16 МБ: великий файл читається швидше, ніж іде в мережу. */

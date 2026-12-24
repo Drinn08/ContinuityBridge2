@@ -48,7 +48,7 @@ object CrashLog {
         for (exit in exits.sortedBy { it.timestamp }) {
             val what = when (exit.reason) {
                 ApplicationExitInfo.REASON_ANR -> "ANR"
-                ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH NATIVE"
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
                 else -> continue
             }
             write(app, exit.timestamp, "system", "$what: ${exit.description.orEmpty()}")
@@ -71,14 +71,13 @@ object CrashLog {
 
     private val noted = HashMap<String, Long>()
 
-    /** У тексті помилки бувають шляхи, адреси й уривки даних: лишаємо тільки назву помилки й місця в коді. */
-    private fun clean(stack: String) = stack.lineSequence().map { line ->
-        if (line.trimStart().startsWith("at ") || line.trimStart().startsWith("...")) line
-        else if ("JSONException" in line) line.substringBefore("JSONException") + "JSONException"
-        else PRIVATE.replace(line, "…")
+    /** У тексті помилки бувають назви файлів, адреси й уривки даних: лишаємо тільки назви помилок і місця в коді. */
+    internal fun clean(stack: String) = stack.lineSequence().mapIndexedNotNull { index, line ->
+        (if (index == 0) NAME else CODE).find(line)?.value
     }.joinToString("\n")
 
-    private val PRIVATE = Regex("""(/(storage|data|sdcard)\S*|content://\S*|https?://\S*|"[^"]*"|'[^']*')""")
+    private val NAME = Regex("""^[A-Za-z0-9_.$]+""")
+    private val CODE = Regex("""^(Caused by: |Suppressed: )[A-Za-z0-9_.$]+|^\s+at .*|^\s*\.\.\. \d+ more""")
 
     /** Ще не надіслані збої або null. */
     fun pending(context: Context): String? = try {
@@ -91,7 +90,7 @@ object CrashLog {
         pendingFile(context).delete()
     }
 
-    private fun pendingFile(context: Context) = File(context.filesDir, "crash-pending.txt")
+    private fun pendingFile(context: Context) = File(context.noBackupFilesDir, "crash-pending.txt")
 
     private fun write(context: Context, time: Long, where: String, what: String) {
         try {
