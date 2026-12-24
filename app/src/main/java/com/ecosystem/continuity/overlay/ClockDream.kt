@@ -56,6 +56,7 @@ class ClockDream : DreamService() {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        IslandGate.dreaming = true
         isInteractive = false // будь-який дотик закриває годинник
         isFullscreen = true
         isScreenBright = false
@@ -173,6 +174,7 @@ class ClockDream : DreamService() {
     }
 
     override fun onDetachedFromWindow() {
+        IslandGate.dreaming = false
         handler.removeCallbacks(tickRun)
         scope.cancel()
         super.onDetachedFromWindow()
