@@ -58,6 +58,7 @@ class ClockDream : DreamService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 170f)
             setTextColor(Color.argb(235, 255, 255, 255))
             includeFontPadding = false
+            gravity = Gravity.CENTER
         }
         val date = TextClock(this).apply {
             val f = "EEEE, d MMMM"
@@ -78,13 +79,14 @@ class ClockDream : DreamService() {
                 cornerRadius = dp(40).toFloat()
             }
         }
-        column.addView(time)
-        column.addView(date)
+        val wide = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        column.addView(time, wide)
+        column.addView(date, wide)
         column.addView(status, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(28) })
         root.addView(column, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER
         ))
         setContentView(root)
 
