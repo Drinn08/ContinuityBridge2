@@ -54,7 +54,7 @@ Y=$(y_of catpix/g2.xml)
 if [ "$Y" -lt 0 ] || [ "$Y" -ge "$H" ]; then note "PASS: смик вниз закрив меню програм"; else note "FAIL: смик вниз не закрив меню"; fail=1; fi
 # 3) Смик вниз на головному тягне шторку сповіщень
 adb shell input swipe $EX $((H/4)) $EX $((H*85/100)) 350; sleep 2; shot g3-shade
-adb shell cmd statusbar collapse; sleep 1
+adb shell cmd statusbar collapse; sleep 3
 # 4) Довге утримання на порожньому місці відкриває меню головного екрана
 adb shell input swipe $EX $EY $EX $EY 900; sleep 1.5; shot g4-longpress; dump g4
 if grep -q 'Змінити шпалери' catpix/g4.xml; then note "PASS: довге утримання відкрило меню головного"; else note "FAIL: довге утримання без меню"; fail=1; fi

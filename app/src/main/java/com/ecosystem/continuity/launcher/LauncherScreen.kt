@@ -114,7 +114,9 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         }
     }
     fun setDrawer(on: Boolean) = glide(if (on) 1f else 0f, 0f, true)
+    var lastUp by remember { mutableStateOf(true) }   // куди тягнули останнім: вгору чи вниз
     val drawerDrag = rememberDraggableState { dy ->
+        if (dy != 0f) lastUp = dy < 0f
         scope.launch {
             val next = drawerPos.value - dy / screenH
             // М'який край: за межами рух гальмується
@@ -124,7 +126,9 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     val onDrawerRelease: (Float) -> Unit = { v ->
         // Кінець вибираємо за тим, куди донесе імпульс, а не лише за місцем
         val projected = drawerPos.value - decay.calculateTargetValue(0f, v) / screenH
-        glide(if (projected > 0.5f) 1f else 0f, -v / screenH, false)
+        // Без помітної швидкості (повільне чи різке відпускання) вирішує, куди тягнули і чи пройдено чверть шляху
+        val border = if (kotlin.math.abs(v) < 300f) (if (lastUp) 0.25f else 0.75f) else 0.5f
+        glide(if (projected > border) 1f else 0f, -v / screenH, false)
     }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     // Перетягування значків: що тягнемо, де палець (у координатах вікна), чи справді зсунулись, межі комірок
