@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -147,7 +149,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             if (home.dock.isNotEmpty()) {
                 Row(
                     Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+                        .background(GlassFill).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     for (pkg in home.dock) byPkg[pkg]?.let { app ->
@@ -168,11 +170,11 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
+                        Modifier.clip(RoundedCornerShape(50)).background(GlassFill)
                             .clickable { drawer = true }.padding(horizontal = 28.dp, vertical = 12.dp)
                     ) { Text("Програми", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
+                        Modifier.clip(RoundedCornerShape(50)).background(GlassFill)
                             .clickable { sheet = Sheet.PickWidget }.padding(horizontal = 22.dp, vertical = 12.dp)
                     ) { Text("Віджет", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                 }
@@ -180,7 +182,9 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         }
 
         AnimatedVisibility(
-            drawer, enter = slideInVertically { it / 3 } + fadeIn(), exit = slideOutVertically { it / 3 } + fadeOut()
+            drawer,
+            enter = slideInVertically(androidx.compose.animation.core.spring(0.85f, 380f)) { it / 3 } + fadeIn(),
+            exit = slideOutVertically(androidx.compose.animation.core.tween(180)) { it / 3 } + fadeOut(androidx.compose.animation.core.tween(160))
         ) {
             Drawer(apps, onClose = { drawer = false }, onLong = { sheet = Sheet.DrawerApp(it.pkg) })
         }
@@ -266,7 +270,7 @@ private fun PcCard() {
     val status by PcBridge.status.collectAsState()
     Row(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+            .background(GlassFill).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Без зв'язку чи при економії заряду котик спить і нічого не малює
@@ -331,7 +335,7 @@ private fun WidgetCell(hub: WidgetHub, id: Int, onGone: () -> Unit) {
 private fun PhoneCard() {
     Row(
         Modifier.padding(top = 10.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 18.dp, vertical = 10.dp),
+            .background(GlassFill).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Телефон", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -341,12 +345,31 @@ private fun PhoneCard() {
     }
 }
 
+/** Темна напівпрозора основа скла: вирівнює яскравість шпалер під текстом. */
+private val GlassFill = Color(0x73121316)
+
+/**
+ * Відповідь на дотик одразу при натисканні: елемент пружно стискається й так само повертається.
+ * Пружина, а не крива за часом, тому рух можна перервати посередині.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.touch(onClick: () -> Unit, onLong: (() -> Unit)? = null): Modifier {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale = androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.92f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 700f), label = "press"
+    )
+    return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+        .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLong)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DockIcon(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
     Image(
         app.icon, app.label,
-        Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(4.dp)
+        Modifier.size(64.dp).touch(onClick, onLong).padding(4.dp)
     )
 }
 
@@ -354,7 +377,7 @@ private fun DockIcon(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
 @Composable
 private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(8.dp),
+        Modifier.touch(onClick, onLong).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(app.icon, app.label, Modifier.size(56.dp))
@@ -368,7 +391,7 @@ private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
 @Composable
 private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick: () -> Unit, onLong: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(8.dp),
+        Modifier.touch(onClick, onLong).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(5.dp)) {
