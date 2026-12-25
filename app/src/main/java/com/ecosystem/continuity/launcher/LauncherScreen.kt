@@ -409,15 +409,22 @@ private val GlassFill = Color(0x73121316)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Modifier.touch(onClick: () -> Unit, onLong: (() -> Unit)? = null): Modifier {
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    var pressed by remember { mutableStateOf(false) }
     val reduced = rememberReducedMotion()
+    val click by rememberUpdatedState(onClick)
+    val long by rememberUpdatedState(onLong)
     // Дотик: пружина без відскоку (малий елемент 1.0/1400); без анімацій системи - без стискання
     val scale = androidx.compose.animation.core.animateFloatAsState(
         if (pressed && !reduced) 0.93f else 1f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 1400f), label = "press"
     )
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-        .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLong)
+        .pointerInput(Unit) {
+            androidx.compose.foundation.gestures.detectTapGestures(
+                onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                onTap = { click() },
+                onLongPress = { long?.invoke() }
+            )
+        }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
