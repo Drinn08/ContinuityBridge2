@@ -65,11 +65,18 @@ class HomeModel(private val context: Context) {
     val items = mutableStateListOf<Item>()
     /** Док: до п'яти програм біля нижнього краю. */
     val dock = mutableStateListOf<String>()
+    /** Номери віджетів на головному екрані (їх видає система). */
+    val widgets = mutableStateListOf<Int>()
 
     init {
         load()
+        prefs.getString("widgets", null)?.split(',')?.mapNotNull { it.toIntOrNull() }?.let { widgets.addAll(it) }
         prefs.getString("dock", null)?.split('\n')?.filter { it.isNotBlank() }?.let { dock.addAll(it) }
     }
+
+    fun addWidget(id: Int) { if (id !in widgets) { widgets.add(id); saveWidgets() } }
+    fun removeWidget(id: Int) { widgets.remove(id); saveWidgets() }
+    private fun saveWidgets() { prefs.edit().putString("widgets", widgets.joinToString(",")).apply() }
 
     fun addToDock(pkg: String) {
         if (pkg !in dock && dock.size < 5) { dock.add(pkg); saveDock() }

@@ -21,16 +21,18 @@ class LauncherActivity : ComponentActivity() {
         override fun onReceive(c: android.content.Context, i: Intent) { packagesTick++ }
     }
     private var homePresses by mutableIntStateOf(0)
+    private lateinit var hub: WidgetHub
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        hub = WidgetHub(this)
         setContent {
             ContinuityTheme(glass = false, forceDark = true) {
                 // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground
-                ) { LauncherScreen(packagesTick, homePresses) }
+                ) { LauncherScreen(packagesTick, homePresses, hub) }
             }
         }
     }
@@ -43,12 +45,14 @@ class LauncherActivity : ComponentActivity() {
             addDataScheme("package")
         }
         registerReceiver(packageReceiver, filter)
+        hub.start()
         packagesTick++
     }
 
     override fun onStop() {
         super.onStop()
         runCatching { unregisterReceiver(packageReceiver) }
+        hub.stop()
     }
 
     override fun onNewIntent(intent: Intent) {

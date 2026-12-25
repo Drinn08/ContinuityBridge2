@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -52,6 +53,7 @@ private sealed interface Sheet {
     data class FolderApp(val key: String, val pkg: String) : Sheet
     data class PickFolder(val pkg: String) : Sheet
     data class DockApp(val pkg: String) : Sheet
+    object PickWidget : Sheet
     data class Name(val pkg: String?, val key: String?, val initial: String) : Sheet
 }
 
@@ -61,7 +63,7 @@ private sealed interface Sheet {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LauncherScreen(packagesTick: Int, homePresses: Int) {
+fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     val context = LocalContext.current
     val home = remember { HomeModel(context) }
     var apps by remember { mutableStateOf(emptyList<AppEntry>()) }
@@ -72,6 +74,34 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int) {
     LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
     // «Додому» закриває меню й вікна
     LaunchedEffect(homePresses) { drawer = false; sheet = null }
+    // Додавання віджета: система може попросити дозвіл і показати налаштування віджета
+    var pending by remember { mutableStateOf<Pair<Int, android.appwidget.AppWidgetProviderInfo>?>(null) }
+    fun finishWidget(ok: Boolean) {
+        val p = pending ?: return
+        pending = null
+        if (ok) home.addWidget(p.first) else hub.delete(p.first)
+    }
+    val configure = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { finishWidget(it.resultCode == android.app.Activity.RESULT_OK) }
+    fun afterBind() {
+        val p = pending ?: return
+        val cfg = p.second.configure
+        if (cfg == null) finishWidget(true)
+        else configure.launch(
+            Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(cfg)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, p.first)
+        )
+    }
+    val bindPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { if (it.resultCode == android.app.Activity.RESULT_OK) afterBind() else finishWidget(false) }
+    fun startWidget(info: android.appwidget.AppWidgetProviderInfo) {
+        val id = hub.allocate()
+        if (id < 0) return
+        pending = id to info
+        if (hub.bind(id, info.provider)) afterBind() else bindPermission.launch(hub.bindIntent(id, info.provider))
+    }
     val byPkg = remember(apps) { apps.associateBy { it.pkg } }
 
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else drawer = false }
@@ -85,6 +115,15 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
         Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)) {
             PcCard()
+            PhoneCard()
+            if (home.widgets.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                androidx.compose.foundation.lazy.LazyRow(Modifier.heightIn(max = 220.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(home.widgets.toList(), key = { it }) { id ->
+                        WidgetCell(hub, id, onGone = { hub.delete(id); home.removeWidget(id) })
+                    }
+                }
+            }
             Spacer(Modifier.height(24.dp))
             if (home.items.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -127,10 +166,16 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int) {
                 },
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
-                        .clickable { drawer = true }.padding(horizontal = 28.dp, vertical = 12.dp)
-                ) { Text("Програми", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clickable { drawer = true }.padding(horizontal = 28.dp, vertical = 12.dp)
+                    ) { Text("Програми", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clickable { sheet = Sheet.PickWidget }.padding(horizontal = 22.dp, vertical = 12.dp)
+                    ) { Text("Віджет", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+                }
             }
         }
 
@@ -144,6 +189,25 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int) {
     sheet?.let { current ->
         val close = { sheet = null }
         when (current) {
+            is Sheet.PickWidget -> {
+                val providers = remember { hub.providers() }
+                Dialog(onDismissRequest = close) {
+                    Column(Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 12.dp)) {
+                        Text("Віджет", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                            items(providers.size) { i ->
+                                val info = providers[i]
+                                val pm = context.packageManager
+                                Text(
+                                    "${info.loadLabel(pm)}",
+                                    Modifier.fillMaxWidth().clickable { close(); startWidget(info) }.padding(horizontal = 24.dp, vertical = 12.dp),
+                                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             is Sheet.DockApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
                 Option("Прибрати з дока") { home.removeFromDock(current.pkg); close() }
             }
@@ -237,6 +301,43 @@ private fun PcButton(text: String, color: androidx.compose.ui.graphics.Color, en
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (enabled) Tint.Ink else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Один віджет. Якщо система його вже не знає (програму видалили), він тихо зникає. */
+@Composable
+private fun WidgetCell(hub: WidgetHub, id: Int, onGone: () -> Unit) {
+    val context = LocalContext.current
+    val info = remember(id) { hub.info(id) }
+    if (info == null) { LaunchedEffect(id) { onGone() }; return }
+    val density = context.resources.displayMetrics.density
+    val w = (info.minWidth / density).coerceIn(80f, 420f).dp
+    val h = (info.minHeight / density).coerceIn(60f, 220f).dp
+    Box(Modifier.size(w, h).clip(RoundedCornerShape(24.dp))) {
+        AndroidView(
+            factory = { c -> runCatching { hub.host.createView(c, id, info) }.getOrElse { android.view.View(c) } },
+            modifier = Modifier.fillMaxSize()
+        )
+        Text(
+            "×", Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(50)).clickable(onClick = onGone)
+                .background(Color(0x66000000)).padding(horizontal = 10.dp, vertical = 2.dp),
+            fontSize = 16.sp
+        )
+    }
+}
+
+/** Картка телефона. Поки телефон не вміє віддавати дані планшету, чесно кажемо, що чекаємо. */
+@Composable
+private fun PhoneCard() {
+    Row(
+        Modifier.padding(top = 10.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Телефон", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.width(12.dp))
+        Text("Чекаю на телефон: заряд, сповіщення й дзвінки з'являться тут", fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
