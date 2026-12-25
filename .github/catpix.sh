@@ -29,6 +29,20 @@ fail=0; note() { echo "$1" | tee -a catpix/result.txt; }
 adb shell input swipe $((W/2)) $((H-230)) $((W/2)) $((H/4)) 300; sleep 2; shot 02-drawer
 adb shell input swipe $((W/2)) 150 $((W/2)) $((H-200)) 300; sleep 2; shot 03-drawer-closed
 
+# Діагностика вводу: дотик по «Програми» і довге утримання значка
+read px py < <(python3 - <<'P'
+import re
+s=open('catpix/home.xml',encoding='utf-8').read()
+m=re.search(r'text="Програми"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',s)
+if m:
+    x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2)
+P
+)
+echo "pill $px $py" | tee -a catpix/result.txt
+if [ -n "$px" ]; then adb shell input tap $px $py; sleep 2; shot 02b-after-tap-pill; adb shell input keyevent BACK; sleep 1.5; fi
+adb shell input swipe 430 640 430 640 900; sleep 1.5; shot 02c-after-longpress; dump lp
+if grep -q 'Прибрати з головного' catpix/lp.xml; then note "PASS: довге утримання показує меню"; else note "FAIL: довге утримання без меню"; fi
+adb shell input keyevent BACK; sleep 1.5
 # Два значки з головного: центри за підписами
 python3 - <<'P' > catpix/cells.txt
 import re

@@ -290,11 +290,11 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                                                     when (item) {
                                                         is AppItem -> byPkg[item.pkg]?.let { app ->
                                                             AppCell(app, onClick = {
-                                                                if (System.currentTimeMillis() - lastDragEnd > 400) open(app, cellBounds[item.id])
+                                                                if (dragItem == null && System.currentTimeMillis() - lastDragEnd > 400) open(app, cellBounds[item.id])
                                                             }, onLong = null)
                                                         }
                                                         is FolderItem -> FolderCell(item, byPkg, onClick = {
-                                                            if (System.currentTimeMillis() - lastDragEnd > 400) sheet = Sheet.Folder(item.key, it)
+                                                            if (dragItem == null && System.currentTimeMillis() - lastDragEnd > 400) sheet = Sheet.Folder(item.key, it)
                                                         }, onLong = null)
                                                     }
                                                 }
