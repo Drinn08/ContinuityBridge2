@@ -44,6 +44,7 @@ object PcMessageType {
     /** Планшет просить ПК перемкнути мишу й клавіатуру на себе. */
     const val TABLET_INPUT = "TABLET_INPUT"
     const val PHONE_STATE = "PHONE_STATE"
+    const val PEER_INFO = "PEER_INFO"
     const val NOTIFICATION = "NOTIFICATION"
     const val CALL = "CALL"
     const val CALL_ANSWER = "CALL_ANSWER"

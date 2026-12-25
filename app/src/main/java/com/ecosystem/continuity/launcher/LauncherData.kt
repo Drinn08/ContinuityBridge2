@@ -52,10 +52,10 @@ object LauncherApps {
         }.sortedBy { it.label.lowercase() }
     }
 
-    fun launch(context: Context, app: AppEntry) {
+    fun launch(context: Context, app: AppEntry, options: android.os.Bundle? = null) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        runCatching { context.startActivity(intent) }
+        runCatching { context.startActivity(intent, options) }
     }
 }
 
@@ -139,6 +139,29 @@ class HomeModel(private val context: Context) {
         items.removeAll { it is AppItem && it.pkg == pkg }
         replaceFolders { if (it.key == key && pkg !in it.pkgs) it.copy(pkgs = it.pkgs + pkg) else it }
         save()
+    }
+
+    /** Переносить значок на нове місце (індекс у списку). */
+    fun move(id: String, to: Int) {
+        val from = items.indexOfFirst { it.id == id }
+        if (from < 0) return
+        val item = items.removeAt(from)
+        items.add(to.coerceIn(0, items.size), item)
+        save()
+    }
+
+    /** Кидає значок на інший: на папку - кладе всередину, на програму - робить нову папку з обох. */
+    fun mergeInto(id: String, targetId: String) {
+        val moving = items.firstOrNull { it.id == id } as? AppItem ?: return
+        val target = items.firstOrNull { it.id == targetId } ?: return
+        if (target is FolderItem) { moveToFolder(moving.pkg, target.key); return }
+        if (target is AppItem && target.pkg != moving.pkg) {
+            val at = items.indexOfFirst { it.id == targetId }
+            items.removeAll { it.id == id }
+            val i = items.indexOfFirst { it.id == targetId }.coerceAtLeast(0)
+            items[i] = FolderItem(System.nanoTime().toString(), "Папка", listOf(target.pkg, moving.pkg))
+            save()
+        }
     }
 
     fun newFolder(pkg: String, name: String) {
