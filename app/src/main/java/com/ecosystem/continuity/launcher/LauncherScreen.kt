@@ -104,7 +104,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     fun glide(to: Float, velocity: Float, tap: Boolean) {
         scope.launch {
             // Усе вікно: 0.9 після змаху, 1.0 після дотику; без анімацій системи - миттєво
-            drawerPos.animateTo(to, if (reduced) snap() else spring(if (tap) 1f else 0.9f, 300f), initialVelocity = velocity)
+            withContext(FullMotion) { drawerPos.animateTo(to, if (reduced) snap() else spring(if (tap) 1f else 0.9f, 300f), initialVelocity = velocity) }
         }
     }
     fun setDrawer(on: Boolean) = glide(if (on) 1f else 0f, 0f, true)
@@ -718,8 +718,8 @@ private fun FolderOverlay(
     val s = remember { Animatable(if (reduced) 1f else 0f) }
     var box by remember { mutableStateOf(IntSize(1, 1)) }
     var rootAt by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(Unit) { if (!reduced) s.animateTo(1f, spring(0.9f, 700f)) }
-    fun close() { scope.launch { if (!reduced) s.animateTo(0f, spring(1f, 700f)); onClose() } }
+    LaunchedEffect(Unit) { if (!reduced) withContext(FullMotion) { s.animateTo(1f, spring(0.9f, 700f)) } }
+    fun close() { scope.launch { if (!reduced) withContext(FullMotion) { s.animateTo(0f, spring(1f, 700f)) }; onClose() } }
     BackHandler { close() }
     Box(
         Modifier.fillMaxSize().onSizeChanged { box = it }.onGloballyPositioned { rootAt = it.positionInRoot() }
@@ -758,4 +758,10 @@ private fun expandNotifications(context: android.content.Context) {
         val service = context.getSystemService("statusbar")
         Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(service)
     }
+}
+
+
+/** Рух за власними пружинами лаунчера: масштаб анімацій системи (у планшеті 0,5) їх не скорочує до непомітного. */
+private object FullMotion : androidx.compose.ui.MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
 }
