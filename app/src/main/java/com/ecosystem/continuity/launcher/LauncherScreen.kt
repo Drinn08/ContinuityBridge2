@@ -183,6 +183,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
 
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else setDrawer(false) }
 
+    val desk = rememberDeskMode()
     // Вертикальний жест на всьому головному: вгору - меню програм, вниз - шторка сповіщень (екран тягнеться з опором)
     val pull = remember { Animatable(0f) }
     val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
@@ -191,7 +192,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             android.util.Log.d("CatPixGesture", "down at ${down.position} pos=${drawerPos.value} drag=${dragItem != null} sheet=${sheet != null}")
-            if (drawerPos.value > 0.5f || dragItem != null || sheet != null) return@awaitEachGesture
+            if (desk || drawerPos.value > 0.5f || dragItem != null || sheet != null) return@awaitEachGesture
             val tracker = VelocityTracker().also { it.addPosition(down.uptimeMillis, down.position) }
             var started = false
             var mode = 0            // 1 - тягнемо меню програм, 2 - шторку сповіщень
@@ -254,7 +255,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             .statusBarsPadding().navigationBarsPadding()
     ) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
-        Column(
+        if (!desk) Column(
             Modifier.fillMaxSize()
                 // Смик вниз по головному тягне екран услід за пальцем і відкриває шторку сповіщень
                 .graphicsLayer { translationY = pull.value }
@@ -432,6 +433,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             }
         }
 
+        if (desk) DeskScreen(apps, byPkg, home, onContext = { sheet = Sheet.HomeMenu })
+
         // Меню завжди готове, але за екраном: відкриття - лише рух шару, без важкого першого складання
         Box(Modifier.fillMaxSize().graphicsLayer {
             // Лише зсув: прозорість усього шару змушувала б малювати сотні значків через окремий буфер
@@ -483,6 +486,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SET_WALLPAPER), "Шпалери")) }
                 }
                 Option("Усі програми") { close(); setDrawer(true) }
+                Option(if (desk) "Вимкнути режим стіл" else "Увімкнути режим стіл") { DeskPrefs.set(context, if (desk) "off" else "on"); close() }
+                Option("Режим стіл: автоматично за клавіатурою") { DeskPrefs.set(context, "auto"); close() }
             }
             is Sheet.DockApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
                 Option("Прибрати з дока") { home.removeFromDock(current.pkg); close() }

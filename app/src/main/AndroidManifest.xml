@@ -72,7 +72,7 @@
             android:name=".launcher.LauncherActivity"
             android:label="CatPix"
             android:theme="@style/LauncherTheme"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
             android:exported="true">
