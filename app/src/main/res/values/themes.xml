@@ -2,6 +2,13 @@
 <resources>
     <color name="launcher_background">#2F6B55</color>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Лаунчер: за ним видно шпалери системи -->
+    <style name="LauncherTheme" parent="AppTheme">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
     <!-- Прозоре вікно без анімацій: лише читає буфер і одразу зникає -->
     <style name="ClipSendTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

@@ -16,25 +16,39 @@ import com.ecosystem.continuity.ui.ContinuityTheme
  * Повернутися назад можна тим самим шляхом.
  */
 class LauncherActivity : ComponentActivity() {
-    private var resumes by mutableIntStateOf(0)
+    private var packagesTick by mutableIntStateOf(0)
+    private val packageReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) { packagesTick++ }
+    }
     private var homePresses by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ContinuityTheme {
+            ContinuityTheme(glass = false, forceDark = true) {
                 // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground
-                ) { LauncherScreen(resumes, homePresses) }
+                ) { LauncherScreen(packagesTick, homePresses) }
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        resumes++
+    override fun onStart() {
+        super.onStart()
+        // Список програм читаємо знову лише коли щось встановили чи видалили, а не щоразу
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        registerReceiver(packageReceiver, filter)
+        packagesTick++
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { unregisterReceiver(packageReceiver) }
     }
 
     override fun onNewIntent(intent: Intent) {

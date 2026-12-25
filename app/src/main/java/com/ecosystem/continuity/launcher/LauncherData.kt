@@ -28,6 +28,9 @@ data class FolderItem(val key: String, val name: String, val pkgs: List<String>)
 }
 
 object LauncherApps {
+    // Значки малюємо один раз за життя процесу; нова версія програми дає новий ключ
+    private val icons = java.util.concurrent.ConcurrentHashMap<String, ImageBitmap>()
+
     /** Усі програми, які мають значок у меню. Читається у фоновому потоці. */
     fun load(context: Context): List<AppEntry> {
         val pm = context.packageManager
@@ -35,14 +38,16 @@ object LauncherApps {
         val size = (context.resources.displayMetrics.density * 56).toInt().coerceAtLeast(96)
         return pm.queryIntentActivities(intent, 0).mapNotNull { ri ->
             runCatching {
-                val drawable = ri.loadIcon(pm)
-                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                drawable.setBounds(0, 0, size, size)
-                drawable.draw(Canvas(bitmap))
-                AppEntry(
-                    ri.loadLabel(pm).toString(), ri.activityInfo.packageName,
-                    ComponentName(ri.activityInfo.packageName, ri.activityInfo.name), bitmap.asImageBitmap()
-                )
+                val component = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name)
+                val stamp = runCatching { pm.getPackageInfo(ri.activityInfo.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+                val icon = icons.getOrPut("${component.flattenToString()}@$stamp") {
+                    val drawable = ri.loadIcon(pm)
+                    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                    drawable.setBounds(0, 0, size, size)
+                    drawable.draw(Canvas(bitmap))
+                    bitmap.asImageBitmap()
+                }
+                AppEntry(ri.loadLabel(pm).toString(), ri.activityInfo.packageName, component, icon)
             }.getOrNull()
         }.sortedBy { it.label.lowercase() }
     }
@@ -58,8 +63,21 @@ object LauncherApps {
 class HomeModel(private val context: Context) {
     private val prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
     val items = mutableStateListOf<Item>()
+    /** Док: до п'яти програм біля нижнього краю. */
+    val dock = mutableStateListOf<String>()
 
-    init { load() }
+    init {
+        load()
+        prefs.getString("dock", null)?.split('\n')?.filter { it.isNotBlank() }?.let { dock.addAll(it) }
+    }
+
+    fun addToDock(pkg: String) {
+        if (pkg !in dock && dock.size < 5) { dock.add(pkg); saveDock() }
+    }
+
+    fun removeFromDock(pkg: String) { dock.remove(pkg); saveDock() }
+
+    private fun saveDock() { prefs.edit().putString("dock", dock.joinToString("\n")).apply() }
 
     private fun load() {
         val raw = prefs.getString("home", null)

@@ -68,7 +68,9 @@
         <!-- Власний головний екран планшета. Не за замовчуванням: його обирають у налаштуваннях -->
         <activity
             android:name=".launcher.LauncherActivity"
-            android:label="Continuity Home"
+            android:label="CatPix"
+            android:theme="@style/LauncherTheme"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
             android:exported="true">

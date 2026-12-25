@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,23 +51,24 @@ private sealed interface Sheet {
     data class FolderMenu(val key: String) : Sheet
     data class FolderApp(val key: String, val pkg: String) : Sheet
     data class PickFolder(val pkg: String) : Sheet
+    data class DockApp(val pkg: String) : Sheet
     data class Name(val pkg: String?, val key: String?, val initial: String) : Sheet
 }
 
 /**
  * Головний екран лаунчера: картка ПК, програми й папки, меню програм (кнопка чи свайп знизу вгору).
- * [resumes] росте при кожному поверненні на екран, [homePresses] - при натисканні «Додому».
+ * [packagesTick] росте, коли програми встановили чи видалили, [homePresses] - при натисканні «Додому».
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun LauncherScreen(resumes: Int, homePresses: Int) {
+fun LauncherScreen(packagesTick: Int, homePresses: Int) {
     val context = LocalContext.current
     val home = remember { HomeModel(context) }
     var apps by remember { mutableStateOf(emptyList<AppEntry>()) }
     var drawer by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
-    LaunchedEffect(resumes) { apps = withContext(Dispatchers.Default) { LauncherApps.load(context) } }
+    LaunchedEffect(packagesTick) { apps = withContext(Dispatchers.Default) { LauncherApps.load(context) } }
     LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
     // «Додому» закриває меню й вікна
     LaunchedEffect(homePresses) { drawer = false; sheet = null }
@@ -74,7 +76,12 @@ fun LauncherScreen(resumes: Int, homePresses: Int) {
 
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else drawer = false }
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Box(
+        Modifier.fillMaxSize()
+            // Легке затемнення шпалер, щоб білий текст читався на будь-яких
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66000000), Color(0x26000000), Color(0x80000000))))
+            .statusBarsPadding().navigationBarsPadding()
+    ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp)) {
             PcCard()
             Spacer(Modifier.height(24.dp))
@@ -94,6 +101,17 @@ fun LauncherScreen(resumes: Int, homePresses: Int) {
                             }
                             is FolderItem -> FolderCell(item, byPkg, onClick = { sheet = Sheet.Folder(item.key) }, onLong = { sheet = Sheet.FolderMenu(item.key) })
                         }
+                    }
+                }
+            }
+            if (home.dock.isNotEmpty()) {
+                Row(
+                    Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(28.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (pkg in home.dock) byPkg[pkg]?.let { app ->
+                        DockIcon(app, onClick = { LauncherApps.launch(context, app) }, onLong = { sheet = Sheet.DockApp(pkg) })
                     }
                 }
             }
@@ -125,7 +143,11 @@ fun LauncherScreen(resumes: Int, homePresses: Int) {
     sheet?.let { current ->
         val close = { sheet = null }
         when (current) {
+            is Sheet.DockApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
+                Option("Прибрати з дока") { home.removeFromDock(current.pkg); close() }
+            }
             is Sheet.HomeApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
+                if (current.pkg !in home.dock && home.dock.size < 5) Option("У док") { home.addToDock(current.pkg); close() }
                 Option("У папку…") { sheet = Sheet.PickFolder(current.pkg) }
                 Option("Прибрати з головного") { home.remove(current.pkg); close() }
                 Option("Про програму") { appInfo(context, current.pkg); close() }
@@ -182,12 +204,15 @@ private fun PcCard() {
             .background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AndroidView(factory = { CatView(it) }, update = { it.mood = if (ready) CatView.Mood.CALM else CatView.Mood.SLEEP }, modifier = Modifier.size(64.dp))
+        // Без зв'язку чи при економії заряду котик спить і нічого не малює
+        val saving = remember { context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode }
+        AndroidView(factory = { CatView(it) }, update = { it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP }, modifier = Modifier.size(if (ready) 64.dp else 44.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            Text(if (ready) "З'єднано" else status, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (ready) "З'єднано" else "Не підключено · $status", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (!ready) PcButton("Повторити", Tint.Blue, true) { PcBridge.retry() } else {
         PcButton("Файли", Tint.Blue, ready) {
             PcBridge.openFiles.value = true
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -200,6 +225,7 @@ private fun PcCard() {
             if (text.isNotBlank()) PcBridge.sendClipboard(text)
             else context.startActivity(Intent(context, com.ecosystem.continuity.pc.ClipSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+        }
     }
 }
 
@@ -211,6 +237,15 @@ private fun PcButton(text: String, color: androidx.compose.ui.graphics.Color, en
     ) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (enabled) Tint.Ink else MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DockIcon(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
+    Image(
+        app.icon, app.label,
+        Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(4.dp)
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
