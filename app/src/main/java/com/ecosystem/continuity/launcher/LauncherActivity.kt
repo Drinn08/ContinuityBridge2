@@ -27,6 +27,7 @@ class LauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hub = WidgetHub(this)
+        LauncherJournal.watchFrames(this)
         setContent {
             ContinuityTheme(glass = false, forceDark = true, dynamic = true) {
                 // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
@@ -53,6 +54,11 @@ class LauncherActivity : ComponentActivity() {
         super.onStop()
         runCatching { unregisterReceiver(packageReceiver) }
         hub.stop()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        LauncherJournal.stop()
     }
 
     override fun onNewIntent(intent: Intent) {

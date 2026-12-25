@@ -55,7 +55,7 @@ object LauncherApps {
     fun launch(context: Context, app: AppEntry, options: android.os.Bundle? = null) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        runCatching { context.startActivity(intent, options) }
+        runCatching { context.startActivity(intent, options) }.onFailure { LauncherJournal.note(context, LauncherJournal.LaunchFailed()) }
     }
 }
 
@@ -97,16 +97,26 @@ class HomeModel(private val context: Context) {
             save()
             return
         }
-        runCatching {
+        val ok = runCatching {
+            val parsed = ArrayList<Item>()
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
-                if (o.getString("t") == "a") items.add(AppItem(o.getString("p")))
+                if (o.getString("t") == "a") parsed.add(AppItem(o.getString("p")))
                 else {
                     val list = o.getJSONArray("p")
-                    items.add(FolderItem(o.getString("k"), o.getString("n"), List(list.length()) { list.getString(it) }))
+                    parsed.add(FolderItem(o.getString("k"), o.getString("n"), List(list.length()) { list.getString(it) }))
                 }
             }
+            items.addAll(parsed)
+        }.isSuccess
+        if (!ok) {
+            // Файл розкладки пошкоджено: лишаємо копію, повертаємо початкові значки й повідомляємо агента
+            prefs.edit().putString("home_broken", raw).apply()
+            items.clear()
+            prefs.edit().remove("home").apply()
+            load()
+            LauncherJournal.note(context, LauncherJournal.LayoutRepaired())
         }
     }
 
