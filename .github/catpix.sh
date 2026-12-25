@@ -59,6 +59,7 @@ adb shell cmd statusbar collapse; sleep 1
 adb shell input swipe $EX $EY $EX $EY 900; sleep 1.5; shot g4-longpress; dump g4
 if grep -q 'Змінити шпалери' catpix/g4.xml; then note "PASS: довге утримання відкрило меню головного"; else note "FAIL: довге утримання без меню"; fail=1; fi
 adb shell input keyevent BACK; sleep 1
+adb logcat -d -s CatPixGesture:D | tail -40 > catpix/gesture.txt
 adb logcat -d -s AndroidRuntime:E | head -20 > catpix/crash.txt
 if [ -s catpix/crash.txt ]; then note "FAIL: збій застосунку"; fail=1; fi
 exit $fail

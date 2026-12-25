@@ -186,6 +186,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         val slop = viewConfig.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            android.util.Log.d("CatPixGesture", "down at ${down.position} pos=${drawerPos.value} drag=${dragItem != null} sheet=${sheet != null}")
             if (drawerPos.value > 0.5f || dragItem != null || sheet != null) return@awaitEachGesture
             val tracker = VelocityTracker().also { it.addPosition(down.uptimeMillis, down.position) }
             var started = false
@@ -209,6 +210,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 tracker.addPosition(ch.uptimeMillis, ch.position)
                 val delta = ch.position - down.position
                 val release = {
+                    android.util.Log.d("CatPixGesture", "release mode=$mode total=$total pos=${drawerPos.value}")
                     val v = tracker.calculateVelocity().y
                     if (mode == 1) onDrawerRelease(v)
                     else {
@@ -220,6 +222,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     if (kotlin.math.abs(delta.x) > slop * 1.5f && kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) return@awaitEachGesture   // горизонталь: гортання сторінок
                     if (kotlin.math.abs(delta.y) > slop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x) * 1.5f) {
                         started = true
+                        android.util.Log.d("CatPixGesture", "start delta=$delta")
                         mode = if (delta.y < 0 || drawerPos.value > 0.02f) 1 else 2
                         total = delta.y
                         if (mode == 1) drawerDrag.dispatchRawDelta(delta.y) else scope.launch { pull.snapTo(minOf(total * 0.35f, 80.dp.toPx())) }
