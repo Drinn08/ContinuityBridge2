@@ -32,6 +32,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.ui.draw.drawBehind
@@ -419,7 +420,7 @@ private fun Modifier.touch(onClick: () -> Unit, onLong: (() -> Unit)? = null): M
     )
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
         .pointerInput(Unit) {
-            androidx.compose.foundation.gestures.detectTapGestures(
+            detectTapGestures(
                 onPress = { pressed = true; tryAwaitRelease(); pressed = false },
                 onTap = { click() },
                 onLongPress = { long?.invoke() }
