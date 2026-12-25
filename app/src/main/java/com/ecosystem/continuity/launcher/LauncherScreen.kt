@@ -82,7 +82,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int) {
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66000000), Color(0x26000000), Color(0x80000000))))
             .statusBarsPadding().navigationBarsPadding()
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp)) {
+        // Зверху посередині сидить острівець: картку опускаємо під нього
+        Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)) {
             PcCard()
             Spacer(Modifier.height(24.dp))
             if (home.items.isEmpty()) {
