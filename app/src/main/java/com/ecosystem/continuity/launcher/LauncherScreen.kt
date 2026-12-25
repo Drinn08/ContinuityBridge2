@@ -206,7 +206,7 @@ private fun PcCard() {
     ) {
         // Без зв'язку чи при економії заряду котик спить і нічого не малює
         val saving = remember { context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode }
-        AndroidView(factory = { CatView(it) }, update = { it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP }, modifier = Modifier.size(if (ready) 64.dp else 44.dp))
+        AndroidView(factory = { c -> CatView(c).also { it.become(c.getSharedPreferences("pc", android.content.Context.MODE_PRIVATE).getString("pet", null) ?: "Рудик") } }, update = { it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP }, modifier = Modifier.size(if (ready) 64.dp else 44.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
