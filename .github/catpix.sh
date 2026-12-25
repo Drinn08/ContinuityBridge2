@@ -29,7 +29,7 @@ fail=0; note() { echo "$1" | tee -a catpix/result.txt; }
 sleep 4; shot look-1-portrait-or-default
 adb shell pm grant $app android.permission.READ_CALENDAR; adb shell am force-stop $app
 adb shell am start -n $app/.launcher.LauncherActivity; sleep 7; shot look-2-calendar-granted
-adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; sleep 5; shot look-3-rotated0
+dump look-2; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; sleep 5; shot look-3-rotated0
 adb shell settings put system user_rotation 1; sleep 5; shot look-4-rotated1
 adb shell settings put system user_rotation 0; sleep 2
 adb shell am start -n $app/.launcher.LauncherActivity; sleep 4
