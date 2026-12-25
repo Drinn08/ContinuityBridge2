@@ -187,7 +187,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     // Вертикальний жест на всьому головному: вгору - меню програм, вниз - шторка сповіщень (екран тягнеться з опором)
     val pull = remember { Animatable(0f) }
     val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
-    val rootGesture = Modifier.pointerInput(Unit) {
+    val rootGesture = Modifier.pointerInput(desk) {
         val slop = viewConfig.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
