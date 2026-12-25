@@ -26,6 +26,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.Color
@@ -50,7 +65,7 @@ import kotlinx.coroutines.withContext
 private sealed interface Sheet {
     data class HomeApp(val pkg: String) : Sheet
     data class DrawerApp(val pkg: String) : Sheet
-    data class Folder(val key: String) : Sheet
+    data class Folder(val key: String, val origin: Offset) : Sheet
     data class FolderMenu(val key: String) : Sheet
     data class FolderApp(val key: String, val pkg: String) : Sheet
     data class PickFolder(val pkg: String) : Sheet
@@ -69,13 +84,38 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     val context = LocalContext.current
     val home = remember { HomeModel(context) }
     var apps by remember { mutableStateOf(emptyList<AppEntry>()) }
-    var drawer by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val reduced = rememberReducedMotion()
+    // 0 - меню закрите, 1 - відкрите; палець веде його один до одного, а відпущене воно котиться за імпульсом
+    val drawerPos = remember { Animatable(0f) }
+    val drawer by remember { derivedStateOf { drawerPos.value > 0.5f } }
+    var screenH by remember { mutableStateOf(1f) }
+    val decay = rememberSplineBasedDecay<Float>()
+    fun glide(to: Float, velocity: Float, tap: Boolean) {
+        scope.launch {
+            // Усе вікно: 0.9 після змаху, 1.0 після дотику; без анімацій системи - миттєво
+            drawerPos.animateTo(to, if (reduced) snap() else spring(if (tap) 1f else 0.9f, 300f), initialVelocity = velocity)
+        }
+    }
+    fun setDrawer(on: Boolean) = glide(if (on) 1f else 0f, 0f, true)
+    val drawerDrag = rememberDraggableState { dy ->
+        scope.launch {
+            val next = drawerPos.value - dy / screenH
+            // М'який край: за межами рух гальмується
+            drawerPos.snapTo(if (next > 1f) 1f + (next - 1f) * 0.25f else next.coerceAtLeast(0f))
+        }
+    }
+    val onDrawerRelease: (Float) -> Unit = { v ->
+        // Кінець вибираємо за тим, куди донесе імпульс, а не лише за місцем
+        val projected = drawerPos.value - decay.calculateTargetValue(0f, v) / screenH
+        glide(if (projected > 0.5f) 1f else 0f, -v / screenH, false)
+    }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
 
     LaunchedEffect(packagesTick) { apps = withContext(Dispatchers.Default) { LauncherApps.load(context) } }
     LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
     // «Додому» закриває меню й вікна
-    LaunchedEffect(homePresses) { drawer = false; sheet = null }
+    LaunchedEffect(homePresses) { setDrawer(false); sheet = null }
     // Додавання віджета: система може попросити дозвіл і показати налаштування віджета
     var pending by remember { mutableStateOf<Pair<Int, android.appwidget.AppWidgetProviderInfo>?>(null) }
     fun finishWidget(ok: Boolean) {
@@ -106,12 +146,13 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     }
     val byPkg = remember(apps) { apps.associateBy { it.pkg } }
 
-    BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else drawer = false }
+    BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else setDrawer(false) }
 
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66000000), Color(0x26000000), Color(0x80000000))))
+            .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
             .statusBarsPadding().navigationBarsPadding()
     ) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
@@ -141,7 +182,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                             is AppItem -> byPkg[item.pkg]?.let { app ->
                                 AppCell(app, onClick = { LauncherApps.launch(context, app) }, onLong = { sheet = Sheet.HomeApp(app.pkg) })
                             }
-                            is FolderItem -> FolderCell(item, byPkg, onClick = { sheet = Sheet.Folder(item.key) }, onLong = { sheet = Sheet.FolderMenu(item.key) })
+                            is FolderItem -> FolderCell(item, byPkg, onClick = { sheet = Sheet.Folder(item.key, it) }, onLong = { sheet = Sheet.FolderMenu(item.key) })
                         }
                     }
                 }
@@ -159,19 +200,13 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             }
             // Нижня смужка: натиснути або смикнути вгору - меню програм
             Box(
-                Modifier.fillMaxWidth().height(64.dp).pointerInput(Unit) {
-                    var pulled = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { pulled = 0f },
-                        onVerticalDrag = { _, dy -> pulled += dy; if (pulled < -80f) { drawer = true; pulled = 0f } }
-                    )
-                },
+                Modifier.fillMaxWidth().height(72.dp).draggable(drawerDrag, Orientation.Vertical, onDragStopped = { onDrawerRelease(it) }),
                 contentAlignment = Alignment.Center
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         Modifier.clip(RoundedCornerShape(50)).background(GlassFill)
-                            .clickable { drawer = true }.padding(horizontal = 28.dp, vertical = 12.dp)
+                            .clickable { setDrawer(true) }.padding(horizontal = 28.dp, vertical = 12.dp)
                     ) { Text("Програми", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     Box(
                         Modifier.clip(RoundedCornerShape(50)).background(GlassFill)
@@ -182,16 +217,23 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         }
 
         // Меню завжди готове, але за екраном: відкриття - лише рух шару, без важкого першого складання
-        val open = androidx.compose.animation.core.animateFloatAsState(
-            if (drawer) 1f else 0f,
-            if (drawer) androidx.compose.animation.core.spring(0.85f, 380f) else androidx.compose.animation.core.tween(180),
-            label = "drawer"
-        )
         Box(Modifier.fillMaxSize().graphicsLayer {
-            translationY = (1f - open.value) * size.height
-            alpha = open.value.coerceIn(0f, 1f)
+            translationY = (1f - drawerPos.value) * size.height
+            alpha = drawerPos.value.coerceIn(0f, 1f)
         }) {
-            Drawer(apps, onClose = { drawer = false }, onLong = { sheet = Sheet.DrawerApp(it.pkg) })
+            Drawer(
+                apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
+                handle = Modifier.draggable(drawerDrag, Orientation.Vertical, onDragStopped = { onDrawerRelease(it) })
+            )
+        }
+
+        // Папка розкривається зі свого значка й туди ж згортається
+        (sheet as? Sheet.Folder)?.let { current ->
+            val folder = home.items.firstOrNull { it is FolderItem && it.key == current.key } as? FolderItem
+            if (folder == null) sheet = null else FolderOverlay(folder, current.origin, reduced, byPkg,
+                onClose = { sheet = null },
+                onOpen = { app -> LauncherApps.launch(context, app) },
+                onLong = { sheet = Sheet.FolderApp(folder.key, it.pkg) })
         }
     }
 
@@ -227,7 +269,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 Option("Про програму") { appInfo(context, current.pkg); close() }
             }
             is Sheet.DrawerApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
-                if (!home.contains(current.pkg)) Option("На головний екран") { home.add(current.pkg); close(); drawer = false }
+                if (!home.contains(current.pkg)) Option("На головний екран") { home.add(current.pkg); close(); setDrawer(false) }
                 Option("Про програму") { appInfo(context, current.pkg); close() }
             }
             is Sheet.FolderMenu -> {
@@ -237,12 +279,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     Option("Розібрати папку") { home.dissolve(current.key); close() }
                 }
             }
-            is Sheet.Folder -> {
-                val folder = home.items.firstOrNull { it is FolderItem && it.key == current.key } as? FolderItem
-                if (folder == null) close() else FolderWindow(folder, byPkg, close,
-                    onOpen = { app -> LauncherApps.launch(context, app); close() },
-                    onLong = { sheet = Sheet.FolderApp(folder.key, it.pkg) })
-            }
+            is Sheet.Folder -> {}
             is Sheet.FolderApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
                 Option("Винести на головний") { home.takeOut(current.pkg); close() }
             }
@@ -279,8 +316,18 @@ private fun PcCard() {
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Без зв'язку чи при економії заряду котик спить і нічого не малює
+        var coat by remember { mutableStateOf(context.getSharedPreferences("pc", android.content.Context.MODE_PRIVATE).getString("pet", null) ?: "Рудик") }
         val saving = remember { context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode }
-        AndroidView(factory = { c -> CatView(c).also { it.become(c.getSharedPreferences("pc", android.content.Context.MODE_PRIVATE).getString("pet", null) ?: "Рудик") } }, update = { it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP }, modifier = Modifier.size(if (ready) 64.dp else 44.dp))
+        AndroidView(
+            factory = { c -> CatView(c) },
+            update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
+            // Дотик до котика міняє шубку; те саме бачать острівець і годинник планшета
+            modifier = Modifier.size(if (ready) 64.dp else 44.dp).clickable {
+                val coats = CatView.coats
+                coat = coats[(coats.indexOfFirst { it.name == coat } + 1) % coats.size].name
+                com.ecosystem.continuity.overlay.TabletOverlay.coat(context, coat)
+            }
+        )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
@@ -363,8 +410,10 @@ private val GlassFill = Color(0x73121316)
 private fun Modifier.touch(onClick: () -> Unit, onLong: (() -> Unit)? = null): Modifier {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val reduced = rememberReducedMotion()
+    // Дотик: пружина без відскоку (малий елемент 1.0/1400); без анімацій системи - без стискання
     val scale = androidx.compose.animation.core.animateFloatAsState(
-        if (pressed) 0.92f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 700f), label = "press"
+        if (pressed && !reduced) 0.93f else 1f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 1400f), label = "press"
     )
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
         .combinedClickable(interactionSource = source, indication = null, onClick = onClick, onLongClick = onLong)
@@ -395,9 +444,10 @@ private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
 /** Папка: чотири значки в рамці. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick: () -> Unit, onLong: () -> Unit) {
+private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick: (Offset) -> Unit, onLong: () -> Unit) {
+    var center by remember { mutableStateOf(Offset.Zero) }
     Column(
-        Modifier.touch(onClick, onLong).padding(8.dp),
+        Modifier.onGloballyPositioned { center = it.boundsInRoot().center }.touch({ onClick(center) }, onLong).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(5.dp)) {
@@ -415,7 +465,7 @@ private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick
 
 /** Меню всіх програм з пошуком. */
 @Composable
-private fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry) -> Unit) {
+private fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry) -> Unit, handle: Modifier) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) { if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) } }
@@ -423,6 +473,10 @@ private fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry)
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 32.dp, vertical = 20.dp)
     ) {
+        // Смужка зверху: за неї меню можна потягнути вниз
+        Box(handle.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(44.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color(0x66FFFFFF)))
+        }
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().widthIn(max = 560.dp), singleLine = true,
             placeholder = { Text("Пошук програм") }, shape = RoundedCornerShape(50)
@@ -488,6 +542,57 @@ private fun NameDialog(initial: String, onClose: () -> Unit, onDone: (String) ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClose) { Text("Скасувати") }
                 TextButton({ onDone(name.trim()) }) { Text("Готово") }
+            }
+        }
+    }
+}
+
+
+/** Анімації вимкнено в системі (множник 0): тоді без пружин і стискань. */
+@Composable
+private fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}
+
+/** Папка: панель виростає зі значка (0.9/700), згортається назад у нього; фон темніє разом із рухом. */
+@Composable
+private fun FolderOverlay(
+    folder: FolderItem, origin: Offset, reduced: Boolean, byPkg: Map<String, AppEntry>,
+    onClose: () -> Unit, onOpen: (AppEntry) -> Unit, onLong: (AppEntry) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val s = remember { Animatable(if (reduced) 1f else 0f) }
+    var box by remember { mutableStateOf(IntSize(1, 1)) }
+    var rootAt by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(Unit) { if (!reduced) s.animateTo(1f, spring(0.9f, 700f)) }
+    fun close() { scope.launch { if (!reduced) s.animateTo(0f, spring(1f, 700f)); onClose() } }
+    BackHandler { close() }
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { box = it }.onGloballyPositioned { rootAt = it.positionInRoot() }
+            .drawBehind { drawRect(Color.Black, alpha = 0.45f * s.value.coerceIn(0f, 1f)) }
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { close() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            Modifier.graphicsLayer {
+                val p = s.value
+                val k = 0.25f + 0.75f * p
+                scaleX = k; scaleY = k
+                alpha = p.coerceIn(0f, 1f)
+                translationX = (origin.x - rootAt.x - box.width / 2f) * (1f - p)
+                translationY = (origin.y - rootAt.y - box.height / 2f) * (1f - p)
+            }.clip(RoundedCornerShape(28.dp)).background(Color(0xE61A1B1F))
+                .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
+                .padding(20.dp).widthIn(min = 260.dp, max = 560.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(folder.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            LazyVerticalGrid(GridCells.Adaptive(88.dp), Modifier.heightIn(max = 360.dp)) {
+                items(folder.pkgs.mapNotNull { byPkg[it] }, key = { it.pkg }) { app ->
+                    AppCell(app, onClick = { onOpen(app); close() }, onLong = { onLong(app) })
+                }
             }
         }
     }

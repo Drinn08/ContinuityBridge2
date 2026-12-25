@@ -68,6 +68,12 @@ class TabletOverlay private constructor(context: Context) {
             } else if (!want) shutdown()
         }
 
+        /** Шубка котика: зберігається й одразу змінюється на острівці планшета. */
+        fun coat(context: Context, name: String) {
+            prefs(context).edit().putString("pet", name).apply()
+            current?.setCoat(name)
+        }
+
         fun shutdown() {
             current?.stop()
             current = null
@@ -79,6 +85,8 @@ class TabletOverlay private constructor(context: Context) {
     private val app = context.applicationContext
     private val wm = app.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
+
+    fun setCoat(name: String) { handler.post { island.cat.become(name) } }
     private val scope = MainScope()
     private val island = IslandView(app)
     private val card get() = island.content
