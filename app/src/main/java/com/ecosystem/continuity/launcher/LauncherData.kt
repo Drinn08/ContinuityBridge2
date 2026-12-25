@@ -1,0 +1,157 @@
+package com.ecosystem.continuity.launcher
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Одна програма з меню: назва, пакет, куди запускати і готовий значок. */
+class AppEntry(val label: String, val pkg: String, val component: ComponentName, val icon: ImageBitmap)
+
+/** Те, що лежить на головному екрані: програма або папка. */
+sealed interface Item {
+    val id: String
+}
+
+data class AppItem(val pkg: String) : Item {
+    override val id get() = "a:$pkg"
+}
+
+data class FolderItem(val key: String, val name: String, val pkgs: List<String>) : Item {
+    override val id get() = "f:$key"
+}
+
+object LauncherApps {
+    /** Усі програми, які мають значок у меню. Читається у фоновому потоці. */
+    fun load(context: Context): List<AppEntry> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val size = (context.resources.displayMetrics.density * 56).toInt().coerceAtLeast(96)
+        return pm.queryIntentActivities(intent, 0).mapNotNull { ri ->
+            runCatching {
+                val drawable = ri.loadIcon(pm)
+                val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                drawable.setBounds(0, 0, size, size)
+                drawable.draw(Canvas(bitmap))
+                AppEntry(
+                    ri.loadLabel(pm).toString(), ri.activityInfo.packageName,
+                    ComponentName(ri.activityInfo.packageName, ri.activityInfo.name), bitmap.asImageBitmap()
+                )
+            }.getOrNull()
+        }.sortedBy { it.label.lowercase() }
+    }
+
+    fun launch(context: Context, app: AppEntry) {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(app.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        runCatching { context.startActivity(intent) }
+    }
+}
+
+/** Головний екран: список, що зберігається в налаштуваннях. Будь-яка зміна одразу записується. */
+class HomeModel(private val context: Context) {
+    private val prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+    val items = mutableStateListOf<Item>()
+
+    init { load() }
+
+    private fun load() {
+        val raw = prefs.getString("home", null)
+        if (raw == null) {
+            // Перший запуск: кілька звичних програм, решту користувач додасть сам
+            val pm = context.packageManager
+            listOf(context.packageName, "com.android.chrome", "com.sec.android.app.camera", "com.sec.android.gallery3d")
+                .filter { pm.getLaunchIntentForPackage(it) != null }
+                .forEach { items.add(AppItem(it)) }
+            save()
+            return
+        }
+        runCatching {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                if (o.getString("t") == "a") items.add(AppItem(o.getString("p")))
+                else {
+                    val list = o.getJSONArray("p")
+                    items.add(FolderItem(o.getString("k"), o.getString("n"), List(list.length()) { list.getString(it) }))
+                }
+            }
+        }
+    }
+
+    private fun save() {
+        val array = JSONArray()
+        for (item in items) array.put(
+            when (item) {
+                is AppItem -> JSONObject().put("t", "a").put("p", item.pkg)
+                is FolderItem -> JSONObject().put("t", "f").put("k", item.key).put("n", item.name).put("p", JSONArray(item.pkgs))
+            }
+        )
+        prefs.edit().putString("home", array.toString()).apply()
+    }
+
+    /** Чи програма вже десь на головному екрані (сама чи в папці). */
+    fun contains(pkg: String) = items.any { (it is AppItem && it.pkg == pkg) || (it is FolderItem && pkg in it.pkgs) }
+
+    fun add(pkg: String) {
+        if (!contains(pkg)) { items.add(AppItem(pkg)); save() }
+    }
+
+    fun remove(pkg: String) {
+        items.removeAll { it is AppItem && it.pkg == pkg }
+        replaceFolders { it.copy(pkgs = it.pkgs - pkg) }
+        save()
+    }
+
+    /** Кладе програму в наявну папку. */
+    fun moveToFolder(pkg: String, key: String) {
+        items.removeAll { it is AppItem && it.pkg == pkg }
+        replaceFolders { if (it.key == key && pkg !in it.pkgs) it.copy(pkgs = it.pkgs + pkg) else it }
+        save()
+    }
+
+    fun newFolder(pkg: String, name: String) {
+        val at = items.indexOfFirst { it is AppItem && it.pkg == pkg }
+        val folder = FolderItem(System.nanoTime().toString(), name.ifBlank { "Папка" }, listOf(pkg))
+        if (at >= 0) items[at] = folder else items.add(folder)
+        save()
+    }
+
+    fun rename(key: String, name: String) {
+        replaceFolders { if (it.key == key) it.copy(name = name.ifBlank { it.name }) else it }
+        save()
+    }
+
+    /** Виносить програму з папки на головний екран. */
+    fun takeOut(pkg: String) {
+        replaceFolders { it.copy(pkgs = it.pkgs - pkg) }
+        items.add(AppItem(pkg))
+        save()
+    }
+
+    /** Розбирає папку: її програми стають окремо. */
+    fun dissolve(key: String) {
+        val at = items.indexOfFirst { it is FolderItem && it.key == key }
+        if (at < 0) return
+        val folder = items.removeAt(at) as FolderItem
+        items.addAll(at, folder.pkgs.filter { p -> items.none { it is AppItem && it.pkg == p } }.map { AppItem(it) })
+        save()
+    }
+
+    // Порожні папки зникають самі
+    private fun replaceFolders(change: (FolderItem) -> FolderItem) {
+        for (i in items.indices.reversed()) {
+            val item = items[i]
+            if (item is FolderItem) {
+                val next = change(item)
+                if (next.pkgs.isEmpty()) items.removeAt(i) else if (next != item) items[i] = next
+            }
+        }
+    }
+}

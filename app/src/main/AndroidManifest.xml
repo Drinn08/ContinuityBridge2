@@ -12,6 +12,11 @@
     <!-- Щоб бачити Tailscale і просити його ввімкнутися -->
     <queries>
         <package android:name="com.tailscale.ipn" />
+        <!-- Лаунчер бачить усі програми зі значком -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <!-- Оновлення застосунку -->
@@ -59,6 +64,20 @@
         android:label="Continuity Bridge"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+
+        <!-- Власний головний екран планшета. Не за замовчуванням: його обирають у налаштуваннях -->
+        <activity
+            android:name=".launcher.LauncherActivity"
+            android:label="Continuity Home"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".MainActivity"

@@ -1,0 +1,326 @@
+package com.ecosystem.continuity.launcher
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import com.ecosystem.continuity.MainActivity
+import com.ecosystem.continuity.overlay.CatView
+import com.ecosystem.continuity.pc.PcBridge
+import com.ecosystem.continuity.ui.Tint
+import com.ecosystem.continuity.ui.clipboardText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Що зараз показано поверх головного екрана. */
+private sealed interface Sheet {
+    data class HomeApp(val pkg: String) : Sheet
+    data class DrawerApp(val pkg: String) : Sheet
+    data class Folder(val key: String) : Sheet
+    data class FolderMenu(val key: String) : Sheet
+    data class FolderApp(val key: String, val pkg: String) : Sheet
+    data class PickFolder(val pkg: String) : Sheet
+    data class Name(val pkg: String?, val key: String?, val initial: String) : Sheet
+}
+
+/**
+ * Головний екран лаунчера: картка ПК, програми й папки, меню програм (кнопка чи свайп знизу вгору).
+ * [resumes] росте при кожному поверненні на екран, [homePresses] - при натисканні «Додому».
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LauncherScreen(resumes: Int, homePresses: Int) {
+    val context = LocalContext.current
+    val home = remember { HomeModel(context) }
+    var apps by remember { mutableStateOf(emptyList<AppEntry>()) }
+    var drawer by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+
+    LaunchedEffect(resumes) { apps = withContext(Dispatchers.Default) { LauncherApps.load(context) } }
+    LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
+    // «Додому» закриває меню й вікна
+    LaunchedEffect(homePresses) { drawer = false; sheet = null }
+    val byPkg = remember(apps) { apps.associateBy { it.pkg } }
+
+    BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else drawer = false }
+
+    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 20.dp)) {
+            PcCard()
+            Spacer(Modifier.height(24.dp))
+            if (home.items.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Тут порожньо. Відкрий меню програм і довго тримай програму, щоб додати її сюди.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(home.items, key = { it.id }) { item ->
+                        when (item) {
+                            is AppItem -> byPkg[item.pkg]?.let { app ->
+                                AppCell(app, onClick = { LauncherApps.launch(context, app) }, onLong = { sheet = Sheet.HomeApp(app.pkg) })
+                            }
+                            is FolderItem -> FolderCell(item, byPkg, onClick = { sheet = Sheet.Folder(item.key) }, onLong = { sheet = Sheet.FolderMenu(item.key) })
+                        }
+                    }
+                }
+            }
+            // Нижня смужка: натиснути або смикнути вгору - меню програм
+            Box(
+                Modifier.fillMaxWidth().height(64.dp).pointerInput(Unit) {
+                    var pulled = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { pulled = 0f },
+                        onVerticalDrag = { _, dy -> pulled += dy; if (pulled < -80f) { drawer = true; pulled = 0f } }
+                    )
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { drawer = true }.padding(horizontal = 28.dp, vertical = 12.dp)
+                ) { Text("Програми", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+            }
+        }
+
+        AnimatedVisibility(
+            drawer, enter = slideInVertically { it / 3 } + fadeIn(), exit = slideOutVertically { it / 3 } + fadeOut()
+        ) {
+            Drawer(apps, onClose = { drawer = false }, onLong = { sheet = Sheet.DrawerApp(it.pkg) })
+        }
+    }
+
+    sheet?.let { current ->
+        val close = { sheet = null }
+        when (current) {
+            is Sheet.HomeApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
+                Option("У папку…") { sheet = Sheet.PickFolder(current.pkg) }
+                Option("Прибрати з головного") { home.remove(current.pkg); close() }
+                Option("Про програму") { appInfo(context, current.pkg); close() }
+            }
+            is Sheet.DrawerApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
+                if (!home.contains(current.pkg)) Option("На головний екран") { home.add(current.pkg); close(); drawer = false }
+                Option("Про програму") { appInfo(context, current.pkg); close() }
+            }
+            is Sheet.FolderMenu -> {
+                val folder = home.items.firstOrNull { it is FolderItem && it.key == current.key } as? FolderItem
+                Menu(folder?.name ?: "", close) {
+                    Option("Перейменувати") { sheet = Sheet.Name(null, current.key, folder?.name ?: "") }
+                    Option("Розібрати папку") { home.dissolve(current.key); close() }
+                }
+            }
+            is Sheet.Folder -> {
+                val folder = home.items.firstOrNull { it is FolderItem && it.key == current.key } as? FolderItem
+                if (folder == null) close() else FolderWindow(folder, byPkg, close,
+                    onOpen = { app -> LauncherApps.launch(context, app); close() },
+                    onLong = { sheet = Sheet.FolderApp(folder.key, it.pkg) })
+            }
+            is Sheet.FolderApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
+                Option("Винести на головний") { home.takeOut(current.pkg); close() }
+            }
+            is Sheet.PickFolder -> Menu("Куди покласти?", close) {
+                for (f in home.items.filterIsInstance<FolderItem>()) Option(f.name) { home.moveToFolder(current.pkg, f.key); close() }
+                Option("Нова папка…") { sheet = Sheet.Name(current.pkg, null, "") }
+            }
+            is Sheet.Name -> NameDialog(current.initial, close) { name ->
+                if (current.key != null) home.rename(current.key, name) else home.newFolder(current.pkg!!, name)
+                close()
+            }
+        }
+    }
+}
+
+private fun appInfo(context: android.content.Context, pkg: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}
+
+/** Картка комп'ютера: стан зв'язку, файли ПК, буфер і котик. */
+@Composable
+private fun PcCard() {
+    val context = LocalContext.current
+    val ready by PcBridge.isReady.collectAsState()
+    val name by PcBridge.pcName.collectAsState()
+    val status by PcBridge.status.collectAsState()
+    Row(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AndroidView(factory = { CatView(it) }, update = { it.mood = if (ready) CatView.Mood.CALM else CatView.Mood.SLEEP }, modifier = Modifier.size(64.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(if (ready) "З'єднано" else status, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        PcButton("Файли", Tint.Blue, ready) {
+            PcBridge.openFiles.value = true
+            context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        Spacer(Modifier.width(8.dp))
+        PcButton("Буфер", Tint.Violet, ready) {
+            val text = context.clipboardText()
+            if (text.isNotBlank()) PcBridge.sendClipboard(text)
+            else context.startActivity(Intent(context, com.ecosystem.continuity.pc.ClipSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+@Composable
+private fun PcButton(text: String, color: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50)).background(if (enabled) color else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)
+    ) {
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (enabled) Tint.Ink else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(app.icon, app.label, Modifier.size(56.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(app.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** Папка: чотири значки в рамці. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick: () -> Unit, onLong: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(5.dp)) {
+            val shown = folder.pkgs.mapNotNull { byPkg[it] }.take(4)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (row in shown.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (a in row) Image(a.icon, null, Modifier.size(21.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(folder.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
+
+/** Меню всіх програм з пошуком. */
+@Composable
+private fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry) -> Unit) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val shown = remember(apps, query) { if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) } }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+            .statusBarsPadding().navigationBarsPadding().padding(horizontal = 32.dp, vertical = 20.dp)
+    ) {
+        OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth().widthIn(max = 560.dp), singleLine = true,
+            placeholder = { Text("Пошук програм") }, shape = RoundedCornerShape(50)
+        )
+        Spacer(Modifier.height(16.dp))
+        LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(shown, key = { it.component.flattenToString() }) { app ->
+                AppCell(app, onClick = { LauncherApps.launch(context, app); onClose() }, onLong = { onLong(app) })
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Text("Закрити", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun FolderWindow(
+    folder: FolderItem, byPkg: Map<String, AppEntry>, onClose: () -> Unit, onOpen: (AppEntry) -> Unit, onLong: (AppEntry) -> Unit
+) {
+    Dialog(onDismissRequest = onClose) {
+        Column(
+            Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(folder.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            LazyVerticalGrid(GridCells.Adaptive(88.dp), Modifier.heightIn(max = 360.dp)) {
+                items(folder.pkgs.mapNotNull { byPkg[it] }, key = { it.pkg }) { app ->
+                    AppCell(app, onClick = { onOpen(app) }, onLong = { onLong(app) })
+                }
+            }
+        }
+    }
+}
+
+private class MenuScope(val close: () -> Unit)
+
+@Composable
+private fun Menu(title: String, onClose: () -> Unit, content: @Composable MenuScope.() -> Unit) {
+    Dialog(onDismissRequest = onClose) {
+        Column(Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 12.dp)) {
+            Text(title, Modifier.padding(horizontal = 24.dp, vertical = 10.dp), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            MenuScope(onClose).content()
+        }
+    }
+}
+
+@Composable
+private fun MenuScope.Option(text: String, onClick: () -> Unit) {
+    Text(text, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp), fontSize = 15.sp)
+}
+
+@Composable
+private fun NameDialog(initial: String, onClose: () -> Unit, onDone: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    Dialog(onDismissRequest = onClose) {
+        Column(Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(24.dp)) {
+            Text("Назва папки", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Папка") })
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClose) { Text("Скасувати") }
+                TextButton({ onDone(name.trim()) }) { Text("Готово") }
+            }
+        }
+    }
+}
