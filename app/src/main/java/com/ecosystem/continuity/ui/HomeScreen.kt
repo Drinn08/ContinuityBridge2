@@ -200,6 +200,12 @@ private fun Actions(context: Context, isReady: Boolean, onFiles: () -> Unit) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sharedFolder)))
         }
     }
+    // Лише на планшеті: лаунчер CatPix можна відкрити для проби, не роблячи його головним екраном
+    if (context.resources.configuration.smallestScreenWidthDp >= 600) {
+        ActionTile("Відкрити CatPix", R.drawable.ic_computer, Tint.Blue, enabled = true, modifier = Modifier.fillMaxWidth().appear(6)) {
+            context.startActivity(Intent(context, com.ecosystem.continuity.launcher.LauncherActivity::class.java))
+        }
+    }
 }
 
 /** Одна підказка замість кількох кнопок. «Пізніше» ховає її назовсім: дозволи завжди є в налаштуваннях. */
