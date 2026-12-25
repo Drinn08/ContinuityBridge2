@@ -193,6 +193,8 @@ private fun PcCard() {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         Spacer(Modifier.width(8.dp))
+        PcButton("Миша", Tint.Green, ready) { PcBridge.tabletInput() }
+        Spacer(Modifier.width(8.dp))
         PcButton("Буфер", Tint.Violet, ready) {
             val text = context.clipboardText()
             if (text.isNotBlank()) PcBridge.sendClipboard(text)

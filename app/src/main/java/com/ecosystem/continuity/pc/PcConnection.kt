@@ -139,6 +139,7 @@ class PcConnection(
 
     fun lockPc() = send { it.write(PcMessage(PcMessageType.LOCK)) }
 
+    fun tabletInput() = send { it.write(PcMessage(PcMessageType.TABLET_INPUT)) }
     fun setScale(percent: Int) = send { it.write(PcMessage(PcMessageType.SET_SCALE, size = percent.toLong())) }
 
     fun sendClipboard(text: String) = send {

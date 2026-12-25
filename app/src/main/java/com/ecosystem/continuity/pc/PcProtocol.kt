@@ -41,6 +41,8 @@ object PcMessageType {
     const val CLIPBOARD = "CLIPBOARD"
     const val LOCK = "LOCK"
     const val SET_SCALE = "SET_SCALE"
+    /** Планшет просить ПК перемкнути мишу й клавіатуру на себе. */
+    const val TABLET_INPUT = "TABLET_INPUT"
     const val NOTIFICATION = "NOTIFICATION"
     const val CALL = "CALL"
     const val CALL_ANSWER = "CALL_ANSWER"
