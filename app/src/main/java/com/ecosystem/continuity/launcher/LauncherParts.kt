@@ -165,20 +165,33 @@ internal fun WidgetCell(hub: WidgetHub, id: Int, onGone: () -> Unit) {
 /** Картка телефона. Поки телефон не вміє віддавати дані планшету, чесно кажемо, що чекаємо. */
 @Composable
 internal fun PhoneCard() {
-    Row(
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val phone by PcBridge.phone.collectAsState()
+    val notes by PcBridge.phoneNotes.collectAsState()
+    val info = phone
+    Column(
         Modifier.padding(top = 10.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(glassFill()).padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(glassFill()).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text("Телефон", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Spacer(Modifier.width(12.dp))
-        val phone by PcBridge.phone.collectAsState()
-        val info = phone
-        Text(
-            if (info == null) "Чекаю на телефон: заряд з'явиться тут"
-            else "${info.first} · ${info.second}%" + if (info.third) " · заряджається" else "",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Телефон", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                // Чесно: без зв'язку так і пишемо, нічого не вигадуємо
+                if (info == null) "не підключено"
+                else "${info.first} · ${info.second}%" + if (info.third) " · заряджається" else "",
+                fontSize = 12.sp, modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.TextButton(onClick = {
+                val text = context.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                if (text.isNotBlank()) PcBridge.sendClipboard(text)
+            }) { Text("Буфер на ПК", fontSize = 12.sp) }
+        }
+        if (info != null) notes.forEach { (title, text) ->
+            Text(if (text.isBlank()) title else "$title: $text", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

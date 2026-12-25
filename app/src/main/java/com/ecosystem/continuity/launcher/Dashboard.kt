@@ -69,6 +69,8 @@ internal fun Dashboard() {
         Text(time, fontSize = 72.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
         Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
+        AiField()
+        Spacer(Modifier.height(8.dp))
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glassFill()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -129,3 +131,47 @@ private fun loadEvents(context: android.content.Context, now: Long): List<CalEve
     }
     out.filter { it.end > now }
 }.getOrDefault(emptyList())
+
+/**
+ * Поле для ШІ: запит іде у встановлений Claude або Gemini (вибір кнопкою збоку), лише після натискання.
+ * Жодних ключів і даних календаря чи сповіщень у запит не додаємо.
+ */
+@Composable
+internal fun AiField() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("launcher", android.content.Context.MODE_PRIVATE) }
+    var useGemini by remember { mutableStateOf(prefs.getBoolean("ai_gemini", false)) }
+    var query by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val pkg = if (useGemini) "com.google.android.apps.bard" else "com.anthropic.claude"
+    fun ask() {
+        if (query.isBlank()) return
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_TEXT, query).setPackage(pkg)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        note = runCatching { context.startActivity(send); query = ""; "" }
+            .getOrDefault("Не знайшов ${if (useGemini) "Gemini" else "Claude"} на планшеті")
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glassFill()).padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = query, onValueChange = { query = it }, singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { ask() }),
+            modifier = Modifier.weight(1f).padding(vertical = 16.dp),
+            decorationBox = { inner ->
+                if (query.isEmpty()) Text(if (note.isEmpty()) "Спитати ШІ" else note, fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                inner()
+            }
+        )
+        TextButton(onClick = { useGemini = !useGemini; prefs.edit().putBoolean("ai_gemini", useGemini).apply(); note = "" }) {
+            Text(if (useGemini) "Gemini" else "Claude", fontSize = 13.sp)
+        }
+        TextButton(onClick = { ask() }, enabled = query.isNotBlank()) { Text("Спитати") }
+    }
+}

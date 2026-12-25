@@ -26,6 +26,8 @@ object PcBridge {
     val isReady = MutableStateFlow(false)
     /** Стан іншого пристрою (телефона), який пересилає ПК: назва, заряд, чи заряджається. */
     val phone = MutableStateFlow<Triple<String, Int, Boolean>?>(null)
+    /** Останні сповіщення телефона (назва, текст), що прийшли напряму з телефона. */
+    val phoneNotes = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val pcName = MutableStateFlow<String?>(null)
     val transfer = MutableStateFlow("")
 
@@ -146,7 +148,10 @@ object PcBridge {
     fun lockPc() { connection?.lockPc() }
     fun tabletInput() { connection?.tabletInput() }
     fun setScale(percent: Int) { connection?.setScale(percent) }
-    fun sendNotification(title: String, text: String, key: String = "") { connection?.sendNotification(title, text, key) }
+    fun sendNotification(title: String, text: String, key: String = "") {
+        connection?.sendNotification(title, text, key)
+        PeerLink.sendNotification(title, text)
+    }
     fun sendCall(state: String, caller: String) { connection?.sendCall(state, caller) }
 
     private var onAppOpened: (() -> Unit)? = null

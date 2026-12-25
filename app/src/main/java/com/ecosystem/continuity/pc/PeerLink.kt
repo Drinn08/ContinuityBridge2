@@ -55,6 +55,13 @@ object PeerLink {
         servers.forEach { runCatching { it.send(text) } }
     }
 
+    /** Телефон показує свої сповіщення на планшеті: лише назва й текст, коротко. */
+    fun sendNotification(title: String, text: String) {
+        val clean = { v: String -> v.replace('|', ' ').replace('\n', ' ').take(120) }
+        val line = "NOT|${clean(title)}|${clean(text)}"
+        servers.forEach { runCatching { it.send(line) } }
+    }
+
     private fun secret(): ByteArray? =
         prefs().getString("secret", null)?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
             ?.takeIf { it.size >= 16 }
@@ -117,7 +124,11 @@ object PeerLink {
 
     private fun handle(text: String) {
         val p = text.split('|')
-        // Дозволено лише заряд
+        // Дозволено лише заряд і сповіщення (текст для показу, без дій)
+        if (p.size == 3 && p[0] == "NOT") {
+            PcBridge.phoneNotes.value = (listOf(p[1].take(120) to p[2].take(120)) + PcBridge.phoneNotes.value).take(3)
+            return
+        }
         if (p.size == 4 && p[0] == "BAT") {
             val pct = p[2].toIntOrNull()?.takeIf { it in 0..100 } ?: return
             PcBridge.phone.value = Triple(p[1].take(40), pct, p[3] == "C")
