@@ -70,8 +70,16 @@ private val Light = lightColorScheme(
 
 /** Вигляд спільний з острівцем на ПК; світла чи темна тема — як у системі. */
 @Composable
-fun ContinuityTheme(glass: Boolean = true, forceDark: Boolean = false, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (forceDark || isSystemInDarkTheme()) Dark else Light) {
+fun ContinuityTheme(glass: Boolean = true, forceDark: Boolean = false, dynamic: Boolean = false, content: @Composable () -> Unit) {
+    val dark = forceDark || isSystemInDarkTheme()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Лаунчер бере кольори зі шпалер (Material You), решта програми має свою схему
+    val scheme = when {
+        dynamic && android.os.Build.VERSION.SDK_INT >= 31 -> if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
+        dark -> Dark
+        else -> Light
+    }
+    MaterialTheme(colorScheme = scheme) {
         // glass = false: фон не малюємо, його дають шпалери за вікном (лаунчер)
         if (glass) GlassBackground { content() } else content()
     }

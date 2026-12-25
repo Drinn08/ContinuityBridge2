@@ -104,7 +104,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     fun glide(to: Float, velocity: Float, tap: Boolean) {
         scope.launch {
             // Усе вікно: 0.9 після змаху, 1.0 після дотику; без анімацій системи - миттєво
-            withContext(FullMotion) { drawerPos.animateTo(to, if (reduced) snap() else spring(if (tap) 1f else 0.9f, 300f), initialVelocity = velocity) }
+            withContext(FullMotion) { drawerPos.animateTo(to, if (reduced) snap() else if (tap) Motion.sheet else Motion.fling, initialVelocity = velocity) }
         }
     }
     fun setDrawer(on: Boolean) = glide(if (on) 1f else 0f, 0f, true)
@@ -173,10 +173,11 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
 
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else setDrawer(false) }
 
+    val scrimC = androidx.compose.material3.MaterialTheme.colorScheme.scrim
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x66000000), Color(0x26000000), Color(0x80000000))))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.4f), scrimC.copy(alpha = 0.15f), scrimC.copy(alpha = 0.5f))))
             .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
             .statusBarsPadding().navigationBarsPadding()
     ) {
@@ -331,7 +332,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             if (home.dock.isNotEmpty()) {
                 Row(
                     Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(28.dp))
-                        .background(GlassFill).padding(horizontal = 12.dp, vertical = 6.dp),
+                        .background(glassFill()).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     for (pkg in home.dock) byPkg[pkg]?.let { app ->
@@ -346,11 +347,11 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(GlassFill)
+                        Modifier.clip(RoundedCornerShape(50)).background(glassFill())
                             .clickable { setDrawer(true) }.padding(horizontal = 28.dp, vertical = 12.dp)
                     ) { Text("Програми", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(GlassFill)
+                        Modifier.clip(RoundedCornerShape(50)).background(glassFill())
                             .clickable { sheet = Sheet.PickWidget }.padding(horizontal = 22.dp, vertical = 12.dp)
                     ) { Text("Віджет", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                 }

@@ -28,7 +28,7 @@ class LauncherActivity : ComponentActivity() {
         enableEdgeToEdge()
         hub = WidgetHub(this)
         setContent {
-            ContinuityTheme(glass = false, forceDark = true) {
+            ContinuityTheme(glass = false, forceDark = true, dynamic = true) {
                 // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground

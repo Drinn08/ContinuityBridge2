@@ -91,7 +91,7 @@ internal fun PcCard() {
     val status by PcBridge.status.collectAsState()
     Row(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
-            .background(GlassFill).padding(18.dp),
+            .background(glassFill()).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Без зв'язку чи при економії заряду котик спить і нічого не малює
@@ -133,7 +133,7 @@ internal fun PcCard() {
 internal fun PcButton(text: String, color: androidx.compose.ui.graphics.Color?, enabled: Boolean, onClick: () -> Unit) {
     // Кольором виділено лише головну дію, решта - просто світла напівпрозора заливка (без скла на склі)
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (enabled && color != null) color else Color(0x26FFFFFF))
+        Modifier.clip(RoundedCornerShape(50)).background(if (enabled && color != null) color else androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (!enabled) MaterialTheme.colorScheme.onSurfaceVariant else if (color != null) Tint.Ink else Color.White)
@@ -156,7 +156,7 @@ internal fun WidgetCell(hub: WidgetHub, id: Int, onGone: () -> Unit) {
         )
         Text(
             "×", Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(50)).clickable(onClick = onGone)
-                .background(Color(0x66000000)).padding(horizontal = 10.dp, vertical = 2.dp),
+                .background(androidx.compose.material3.MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f)).padding(horizontal = 10.dp, vertical = 2.dp),
             fontSize = 16.sp
         )
     }
@@ -167,7 +167,7 @@ internal fun WidgetCell(hub: WidgetHub, id: Int, onGone: () -> Unit) {
 internal fun PhoneCard() {
     Row(
         Modifier.padding(top = 10.dp).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(GlassFill).padding(horizontal = 18.dp, vertical = 10.dp),
+            .background(glassFill()).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Телефон", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -183,7 +183,9 @@ internal fun PhoneCard() {
 }
 
 /** Темна напівпрозора основа скла: вирівнює яскравість шпалер під текстом. */
-internal val GlassFill = Color(0x73121316)
+/** Скло панелей і карток: колір із теми (шпалер), а не зашитий. */
+@androidx.compose.runtime.Composable
+internal fun glassFill(): Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f)
 
 /**
  * Відповідь на дотик одразу при натисканні: елемент пружно стискається й так само повертається.
@@ -198,7 +200,7 @@ internal fun Modifier.touch(onClick: () -> Unit, onLong: (() -> Unit)? = null): 
     val long by rememberUpdatedState(onLong)
     // Дотик: пружина без відскоку (малий елемент 1.0/1400); без анімацій системи - без стискання
     val scale = androidx.compose.animation.core.animateFloatAsState(
-        if (pressed && !reduced) 0.93f else 1f, androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 1400f), label = "press"
+        if (pressed && !reduced) Motion.PressScale else 1f, Motion.press, label = "press"
     )
     return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
         .pointerInput(Unit) {
@@ -266,7 +268,7 @@ internal fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry
     ) {
         // Смужка зверху: за неї меню можна потягнути вниз
         Box(handle.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(44.dp).height(4.dp).clip(RoundedCornerShape(50)).background(Color(0x66FFFFFF)))
+            Box(Modifier.width(44.dp).height(4.dp).clip(RoundedCornerShape(50)).background(androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)))
         }
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().widthIn(max = 560.dp), singleLine = true,
@@ -356,8 +358,8 @@ internal fun FolderOverlay(
     val s = remember { Animatable(if (reduced) 1f else 0f) }
     var box by remember { mutableStateOf(IntSize(1, 1)) }
     var rootAt by remember { mutableStateOf(Offset.Zero) }
-    LaunchedEffect(Unit) { if (!reduced) withContext(FullMotion) { s.animateTo(1f, spring(0.9f, 700f)) } }
-    fun close() { scope.launch { if (!reduced) withContext(FullMotion) { s.animateTo(0f, spring(1f, 700f)) }; onClose() } }
+    LaunchedEffect(Unit) { if (!reduced) withContext(FullMotion) { s.animateTo(1f, Motion.quickIn) } }
+    fun close() { scope.launch { if (!reduced) withContext(FullMotion) { s.animateTo(0f, Motion.quickOut) }; onClose() } }
     BackHandler { close() }
     Box(
         Modifier.fillMaxSize().onSizeChanged { box = it }.onGloballyPositioned { rootAt = it.positionInRoot() }
@@ -373,7 +375,7 @@ internal fun FolderOverlay(
                 alpha = p.coerceIn(0f, 1f)
                 translationX = (origin.x - rootAt.x - box.width / 2f) * (1f - p)
                 translationY = (origin.y - rootAt.y - box.height / 2f) * (1f - p)
-            }.clip(RoundedCornerShape(28.dp)).background(Color(0xE61A1B1F))
+            }.clip(RoundedCornerShape(28.dp)).background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
                 .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {}
                 .padding(20.dp).widthIn(min = 260.dp, max = 560.dp),
             horizontalAlignment = Alignment.CenterHorizontally
