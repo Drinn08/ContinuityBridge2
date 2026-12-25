@@ -43,7 +43,7 @@ m=re.search(r'text="Пошук програм"[^>]*bounds="\[(\d+),(\d+)\]',s) o
 print(m.group(2) if m else -1)
 P
 }
-EX=$((W*3/4)); EY=$((H*6/10))
+EX=$((W*3/4)); EY=$((H*48/100))
 # 1) Смик вгору з порожнього місця головного відкриває меню програм
 adb shell input swipe $EX $EY $EX $((H/6)) 350; sleep 2; shot g1-swipe-up; dump g1
 Y=$(y_of catpix/g1.xml); echo "search y=$Y" | tee -a catpix/result.txt
