@@ -22,7 +22,14 @@ class LauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { ContinuityTheme { LauncherScreen(resumes, homePresses) } }
+        setContent {
+            ContinuityTheme {
+                // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground
+                ) { LauncherScreen(resumes, homePresses) }
+            }
+        }
     }
 
     override fun onResume() {
