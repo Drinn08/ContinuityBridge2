@@ -208,8 +208,15 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 if (dragItem != null) return@awaitEachGesture
                 tracker.addPosition(ch.uptimeMillis, ch.position)
                 val delta = ch.position - down.position
+                val release = {
+                    val v = tracker.calculateVelocity().y
+                    if (mode == 1) onDrawerRelease(v)
+                    else {
+                        if (total > 110.dp.toPx() || v > 1800f) expandNotifications(context)
+                        scope.launch { withContext(FullMotion) { pull.animateTo(0f, Motion.quickOut) } }
+                    }
+                }
                 if (!started) {
-                    if (!ch.pressed) return@awaitEachGesture
                     if (kotlin.math.abs(delta.x) > slop * 1.5f && kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) return@awaitEachGesture   // горизонталь: гортання сторінок
                     if (kotlin.math.abs(delta.y) > slop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x) * 1.5f) {
                         started = true
@@ -217,7 +224,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                         total = delta.y
                         if (mode == 1) drawerDrag.dispatchRawDelta(delta.y) else scope.launch { pull.snapTo(minOf(total * 0.35f, 80.dp.toPx())) }
                         ch.consume()
-                    }
+                        if (!ch.pressed) { release(); break }
+                    } else if (!ch.pressed) return@awaitEachGesture
                     continue
                 }
                 val dy = ch.positionChange().y
@@ -225,15 +233,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 if (mode == 1) drawerDrag.dispatchRawDelta(dy)
                 else scope.launch { pull.snapTo(minOf(maxOf(total, 0f) * 0.35f, 80.dp.toPx())) }
                 ch.consume()
-                if (!ch.pressed) {
-                    val v = tracker.calculateVelocity().y
-                    if (mode == 1) onDrawerRelease(v)
-                    else {
-                        if (total > 110.dp.toPx() || v > 1800f) expandNotifications(context)
-                        scope.launch { withContext(FullMotion) { pull.animateTo(0f, Motion.quickOut) } }
-                    }
-                    break
-                }
+                if (!ch.pressed) { release(); break }
             }
         }
     }
