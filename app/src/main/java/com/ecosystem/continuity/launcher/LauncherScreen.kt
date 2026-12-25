@@ -115,17 +115,22 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     }
     fun setDrawer(on: Boolean) = glide(if (on) 1f else 0f, 0f, true)
     var lastUp by remember { mutableStateOf(true) }   // куди тягнули останнім: вгору чи вниз
+    // live[0] - положення меню, що оновлюється одразу під час жесту (Animatable встигає з відставанням), live[1] - 1, поки палець на екрані
+    val live = remember { floatArrayOf(0f, 0f) }
     val drawerDrag = rememberDraggableState { dy ->
         if (dy != 0f) lastUp = dy < 0f
-        scope.launch {
-            val next = drawerPos.value - dy / screenH
-            // М'який край: за межами рух гальмується
-            drawerPos.snapTo(if (next > 1f) 1f + (next - 1f) * 0.25f else next.coerceAtLeast(0f))
-        }
+        val base = if (live[1] == 1f) live[0] else drawerPos.value
+        val next = base - dy / screenH
+        // М'який край: за межами рух гальмується
+        val shown = if (next > 1f) 1f + (next - 1f) * 0.25f else next.coerceAtLeast(0f)
+        live[0] = shown
+        scope.launch { drawerPos.snapTo(shown) }
     }
     val onDrawerRelease: (Float) -> Unit = { v ->
         // Кінець вибираємо за тим, куди донесе імпульс, а не лише за місцем
-        val projected = drawerPos.value - decay.calculateTargetValue(0f, v) / screenH
+        val cur = if (live[1] == 1f) live[0] else drawerPos.value
+        live[1] = 0f
+        val projected = cur - decay.calculateTargetValue(0f, v) / screenH
         // Без помітної швидкості (повільне чи різке відпускання) вирішує, куди тягнули і чи пройдено чверть шляху
         val border = if (kotlin.math.abs(v) < 300f) (if (lastUp) 0.25f else 0.75f) else 0.5f
         glide(if (projected > border) 1f else 0f, -v / screenH, false)
@@ -229,6 +234,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                         started = true
                         android.util.Log.d("CatPixGesture", "start delta=$delta")
                         mode = if (delta.y < 0 || drawerPos.value > 0.02f) 1 else 2
+                        live[0] = drawerPos.value; live[1] = if (mode == 1) 1f else 0f
                         total = delta.y
                         if (mode == 1) drawerDrag.dispatchRawDelta(delta.y) else scope.launch { pull.snapTo(minOf(total * 0.35f, 80.dp.toPx())) }
                         ch.consume()
