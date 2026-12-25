@@ -177,7 +177,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.4f), scrimC.copy(alpha = 0.15f), scrimC.copy(alpha = 0.5f))))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f))))
             .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
             .statusBarsPadding().navigationBarsPadding()
     ) {
@@ -195,9 +195,17 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 }
                 .padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)
         ) {
-            Dashboard()
-            PcCard()
-            PhoneCard()
+            // Широкий екран: дашборд ліворуч, картки ПК і телефона праворуч; вузький: усе в колонку
+            if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Box(Modifier.weight(1f)) { Dashboard() }
+                    Column(Modifier.weight(1f)) { PcCard(); PhoneCard() }
+                }
+            } else {
+                Dashboard()
+                PcCard()
+                PhoneCard()
+            }
             if (home.widgets.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
                 androidx.compose.foundation.lazy.LazyRow(Modifier.heightIn(max = 220.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
