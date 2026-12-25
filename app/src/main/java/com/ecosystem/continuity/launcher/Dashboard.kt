@@ -1,0 +1,131 @@
+package com.ecosystem.continuity.launcher
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Подія календаря планшета: назва, початок, місце (аудиторія). */
+internal data class CalEvent(val title: String, val begin: Long, val end: Long, val place: String)
+
+/**
+ * Дашборд планшета: великий легкий годинник, дата і найближчі події з календаря ПЛАНШЕТА
+ * (`CalendarContract`, дозвіл READ_CALENDAR). Дані лишаються на планшеті, нікуди не надсилаються.
+ * Без дозволу картка пропонує його дати й не падає.
+ */
+@Composable
+internal fun Dashboard() {
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) { now = System.currentTimeMillis(); delay(60_000 - now % 60_000) }   // зміна хвилини
+    }
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var events by remember { mutableStateOf<List<CalEvent>>(emptyList()) }
+    LaunchedEffect(granted, now / 300_000) {
+        if (granted) events = withContext(Dispatchers.IO) { loadEvents(context, now) }
+    }
+
+    val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
+    val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)) }
+    Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
+        Text(time, fontSize = 72.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum", maxLines = 1)
+        Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glassFill()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!granted) {
+                Text("Пари й дедлайни", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text("Дозволь читати календар планшета: події лишаються тут і нікуди не надсилаються.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { ask.launch(Manifest.permission.READ_CALENDAR) }) { Text("Дозволити календар") }
+            } else if (events.isEmpty()) {
+                Text("Найближчі 7 днів без подій", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val next = events.first()
+                Text("Наступне", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(next.title, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(whenText(next, now), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                events.drop(1).take(3).forEach { e ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(dayTime(e.begin, now), fontSize = 13.sp, fontFeatureSettings = "tnum",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(e.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun whenText(e: CalEvent, now: Long): String {
+    val t = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val range = if (e.begin <= now && e.end > now) "зараз, до ${t.format(Date(e.end))}" else dayTime(e.begin, now)
+    return if (e.place.isBlank()) range else "$range · ${e.place}"
+}
+
+private fun dayTime(ms: Long, now: Long): String {
+    val day = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
+    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+    return when {
+        day.format(Date(ms)) == day.format(Date(now)) -> time
+        day.format(Date(ms)) == day.format(Date(now + 86_400_000)) -> "завтра $time"
+        else -> SimpleDateFormat("EE d.MM", Locale.getDefault()).format(Date(ms)) + " $time"
+    }
+}
+
+/** Події наступних 7 днів з календаря планшета, за початком. */
+private fun loadEvents(context: android.content.Context, now: Long): List<CalEvent> = runCatching {
+    val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+        android.content.ContentUris.appendId(it, now)
+        android.content.ContentUris.appendId(it, now + 7 * 86_400_000L)
+    }.build()
+    val cols = arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN,
+        CalendarContract.Instances.END, CalendarContract.Instances.EVENT_LOCATION)
+    val out = ArrayList<CalEvent>()
+    context.contentResolver.query(uri, cols, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+        while (c.moveToNext() && out.size < 8) {
+            out += CalEvent(c.getString(0).orEmpty().ifBlank { "Без назви" }, c.getLong(1), c.getLong(2), c.getString(3).orEmpty())
+        }
+    }
+    out.filter { it.end > now }
+}.getOrDefault(emptyList())

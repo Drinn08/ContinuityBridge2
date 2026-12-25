@@ -195,6 +195,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 }
                 .padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)
         ) {
+            Dashboard()
             PcCard()
             PhoneCard()
             if (home.widgets.isNotEmpty()) {
