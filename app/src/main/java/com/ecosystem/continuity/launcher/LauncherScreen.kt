@@ -471,7 +471,7 @@ private fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry)
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) { if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) } }
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.985f))
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 32.dp, vertical = 20.dp)
     ) {
         // Смужка зверху: за неї меню можна потягнути вниз
