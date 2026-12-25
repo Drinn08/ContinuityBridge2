@@ -220,8 +220,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
 
         // Меню завжди готове, але за екраном: відкриття - лише рух шару, без важкого першого складання
         Box(Modifier.fillMaxSize().graphicsLayer {
+            // Лише зсув: прозорість усього шару змушувала б малювати сотні значків через окремий буфер
             translationY = (1f - drawerPos.value) * size.height
-            alpha = drawerPos.value.coerceIn(0f, 1f)
         }) {
             Drawer(
                 apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
