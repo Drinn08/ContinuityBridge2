@@ -14,7 +14,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -81,6 +86,7 @@ private sealed interface Sheet {
     data class PickFolder(val pkg: String) : Sheet
     data class DockApp(val pkg: String) : Sheet
     object PickWidget : Sheet
+    object HomeMenu : Sheet
     data class Name(val pkg: String?, val key: String?, val initial: String) : Sheet
 }
 
@@ -173,26 +179,78 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
 
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else setDrawer(false) }
 
+    // Вертикальний жест на всьому головному: вгору - меню програм, вниз - шторка сповіщень (екран тягнеться з опором)
+    val pull = remember { Animatable(0f) }
+    val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
+    val rootGesture = Modifier.pointerInput(Unit) {
+        val slop = viewConfig.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (drawerPos.value > 0.5f || dragItem != null || sheet != null) return@awaitEachGesture
+            val tracker = VelocityTracker().also { it.addPosition(down.uptimeMillis, down.position) }
+            var started = false
+            var mode = 0            // 1 - тягнемо меню програм, 2 - шторку сповіщень
+            var total = 0f
+            var longFired = false
+            while (true) {
+                val event = if (!started && !longFired) withTimeoutOrNull(viewConfig.longPressTimeoutMillis) { awaitPointerEvent(PointerEventPass.Initial) }
+                            else awaitPointerEvent(PointerEventPass.Initial)
+                if (event == null) {
+                    // Довге утримання на порожньому місці: меню головного екрана
+                    if (dragItem == null && sheet == null && cellBounds.values.none { it.contains(down.position) }) {
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        sheet = Sheet.HomeMenu
+                    }
+                    longFired = true
+                    continue
+                }
+                val ch = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (dragItem != null) return@awaitEachGesture
+                tracker.addPosition(ch.uptimeMillis, ch.position)
+                val delta = ch.position - down.position
+                if (!started) {
+                    if (!ch.pressed) return@awaitEachGesture
+                    if (kotlin.math.abs(delta.x) > slop * 1.5f && kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) return@awaitEachGesture   // горизонталь: гортання сторінок
+                    if (kotlin.math.abs(delta.y) > slop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x) * 1.5f) {
+                        started = true
+                        mode = if (delta.y < 0 || drawerPos.value > 0.02f) 1 else 2
+                        total = delta.y
+                        if (mode == 1) drawerDrag.dispatchRawDelta(delta.y) else scope.launch { pull.snapTo(minOf(total * 0.35f, 80.dp.toPx())) }
+                        ch.consume()
+                    }
+                    continue
+                }
+                val dy = ch.positionChange().y
+                total += dy
+                if (mode == 1) drawerDrag.dispatchRawDelta(dy)
+                else scope.launch { pull.snapTo(minOf(maxOf(total, 0f) * 0.35f, 80.dp.toPx())) }
+                ch.consume()
+                if (!ch.pressed) {
+                    val v = tracker.calculateVelocity().y
+                    if (mode == 1) onDrawerRelease(v)
+                    else {
+                        if (total > 110.dp.toPx() || v > 1800f) expandNotifications(context)
+                        scope.launch { withContext(FullMotion) { pull.animateTo(0f, Motion.quickOut) } }
+                    }
+                    break
+                }
+            }
+        }
+    }
     val scrimC = androidx.compose.material3.MaterialTheme.colorScheme.scrim
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f))))
             .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
+            .then(rootGesture)
             .statusBarsPadding().navigationBarsPadding()
     ) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
         Column(
             Modifier.fillMaxSize()
-                // Смик вниз по головному відкриває шторку сповіщень
-                .pointerInput(Unit) {
-                    var total = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { total = 0f },
-                        onVerticalDrag = { _, dy -> total += dy },
-                        onDragEnd = { if (total > 160.dp.toPx()) expandNotifications(context) }
-                    )
-                }
+                // Смик вниз по головному тягне екран услід за пальцем і відкриває шторку сповіщень
+                .graphicsLayer { translationY = pull.value }
                 .padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)
         ) {
             // Широкий екран: дашборд ліворуч, картки ПК і телефона праворуч; вузький: усе в колонку
@@ -374,7 +432,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         }) {
             Drawer(
                 apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
-                handle = Modifier.draggable(drawerDrag, Orientation.Vertical, onDragStopped = { onDrawerRelease(it) })
+                handle = Modifier.draggable(drawerDrag, Orientation.Vertical, onDragStopped = { onDrawerRelease(it) }),
+                onPull = { drawerDrag.dispatchRawDelta(it) }, onPullEnd = { onDrawerRelease(it) }
             )
         }
 
@@ -409,6 +468,14 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                         }
                     }
                 }
+            }
+            is Sheet.HomeMenu -> Menu("Головний екран", close) {
+                Option("Додати віджет") { sheet = Sheet.PickWidget }
+                Option("Змінити шпалери") {
+                    close()
+                    runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SET_WALLPAPER), "Шпалери")) }
+                }
+                Option("Усі програми") { close(); setDrawer(true) }
             }
             is Sheet.DockApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
                 Option("Прибрати з дока") { home.removeFromDock(current.pkg); close() }

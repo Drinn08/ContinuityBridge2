@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -271,7 +272,25 @@ internal fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClic
 
 /** Меню всіх програм з пошуком. */
 @Composable
-internal fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry) -> Unit, handle: Modifier) {
+internal fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry) -> Unit, handle: Modifier, onPull: (Float) -> Unit = {}, onPullEnd: (Float) -> Unit = {}) {
+    // Потягнули вниз на початку списку: меню їде за пальцем, а відпущене - закривається або повертається
+    val pullConnection = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var pulled = false
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (pulled && available.y != 0f) { onPull(available.y); return androidx.compose.ui.geometry.Offset(0f, available.y) }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+            override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                if (available.y > 0f && source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.Drag) { pulled = true; onPull(available.y); return androidx.compose.ui.geometry.Offset(0f, available.y) }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                if (!pulled) return androidx.compose.ui.unit.Velocity.Zero
+                pulled = false; onPullEnd(available.y); return available
+            }
+        }
+    }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) { if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) } }
@@ -288,7 +307,7 @@ internal fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry
             placeholder = { Text("Пошук програм") }, shape = RoundedCornerShape(50)
         )
         Spacer(Modifier.height(16.dp))
-        LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.weight(1f).nestedScroll(pullConnection), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shown, key = { it.component.flattenToString() }) { app ->
                 AppCell(app, onClick = { LauncherApps.launch(context, app); onClose() }, onLong = { onLong(app) })
             }
