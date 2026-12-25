@@ -395,7 +395,12 @@ private fun PhoneCard() {
     ) {
         Text("Телефон", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Spacer(Modifier.width(12.dp))
-        Text("Чекаю на телефон: заряд, сповіщення й дзвінки з'являться тут", fontSize = 12.sp,
+        val phone by PcBridge.phone.collectAsState()
+        val info = phone
+        Text(
+            if (info == null) "Чекаю на телефон: заряд з'явиться тут"
+            else "${info.first} · ${info.second}%" + if (info.third) " · заряджається" else "",
+            fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -24,6 +24,8 @@ object PcBridge {
     val status = MutableStateFlow(STATUS_OFF)
     val isRunning = MutableStateFlow(false)
     val isReady = MutableStateFlow(false)
+    /** Стан іншого пристрою (телефона), який пересилає ПК: назва, заряд, чи заряджається. */
+    val phone = MutableStateFlow<Triple<String, Int, Boolean>?>(null)
     val pcName = MutableStateFlow<String?>(null)
     val transfer = MutableStateFlow("")
 

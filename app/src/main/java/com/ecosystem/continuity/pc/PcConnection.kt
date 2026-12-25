@@ -736,6 +736,10 @@ class PcConnection(
                     .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", message.text))
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
             }
+            PcMessageType.PHONE_STATE -> message.text.split("|").let { p ->
+                val pct = p.getOrNull(1)?.toIntOrNull()
+                if (p.size >= 3 && pct != null) PcBridge.phone.value = Triple(p[0], pct, p[2] == "CHARGING")
+            }
             PcMessageType.OPEN -> NotificationBridge.open(message.key)
             PcMessageType.DISMISS -> NotificationBridge.dismiss(message.key)
             PcMessageType.OPEN_URL -> openUrl(message.text)
