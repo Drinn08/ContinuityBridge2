@@ -3,4 +3,5 @@
 <full-backup-content>
     <exclude domain="external" path="crash.log" />
     <exclude domain="file" path="crash-pending.txt" />
+    <exclude domain="sharedpref" path="peer.xml" />
 </full-backup-content>

@@ -28,6 +28,8 @@ object PeerLink {
     private val servers = CopyOnWriteArrayList<Channel>()
     @Volatile private var lastBattery: String? = null
     @Volatile private var running = false
+    @Volatile private var listener: ServerSocket? = null
+    private val handshakes = java.util.concurrent.Semaphore(4)
     private lateinit var appContext: Context
 
     private fun prefs() = appContext.getSharedPreferences("peer", Context.MODE_PRIVATE)
@@ -41,7 +43,7 @@ object PeerLink {
         Thread({ if (isTablet()) clientLoop(gen) else serverLoop(gen) }, "peer-link").apply { isDaemon = true }.start()
     }
 
-    fun stop() { running = false; generation++; servers.forEach { it.close() }; servers.clear() }
+    fun stop() { running = false; generation++; runCatching { listener?.close() }; listener = null; servers.forEach { it.close() }; servers.clear() }
 
     /** ПК прислав ключ і адреси інших пристроїв. */
     fun configure(secret: String, ips: List<String>) {
@@ -70,23 +72,29 @@ object PeerLink {
     private fun serverLoop(gen: Int) {
         while (running && gen == generation) {
             try {
+                if (secret() == null) { Thread.sleep(30_000); continue }   // без ключа порт не відкриваємо
                 ServerSocket(PORT).use { server ->
+                    listener = server
                     server.soTimeout = 0
                     while (running && gen == generation) {
                         val socket = server.accept()
+                        if (gen != generation || servers.size >= 3 || !handshakes.tryAcquire()) { runCatching { socket.close() }; continue }
                         Thread({ serve(socket) }, "peer-in").apply { isDaemon = true }.start()
                     }
                 }
-            } catch (e: Exception) { Thread.sleep(30_000) }
+            } catch (e: Exception) { Thread.sleep(30_000) } catch (e: OutOfMemoryError) { Thread.sleep(30_000) }
         }
     }
 
     private fun serve(socket: Socket) {
         var channel: Channel? = null
+        var held = true
         try {
+            // Загальний строк рукостискання 8 с: повільний клієнт відрізається
+            val guard = Thread { Thread.sleep(8000); if (channel == null) runCatching { socket.close() } }.apply { isDaemon = true; start() }
             socket.soTimeout = 8000
             val key = secret() ?: return
-            channel = Channel.accept(socket, key) ?: return
+            channel = try { Channel.accept(socket, key) } finally { held = false; handshakes.release() } ?: return
             servers.add(channel)
             lastBattery?.let { channel.send(it) }
             // Далі чекаємо лише на пінги: від планшета нічого, крім життя, не приймаємо
@@ -94,6 +102,7 @@ object PeerLink {
             while (true) channel.receive()
         } catch (_: Exception) {
         } finally {
+            if (held) handshakes.release()
             channel?.let { servers.remove(it); it.close() } ?: runCatching { socket.close() }
         }
     }
