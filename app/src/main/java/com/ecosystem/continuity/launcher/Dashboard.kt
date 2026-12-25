@@ -73,6 +73,8 @@ internal fun Dashboard() {
         Spacer(Modifier.height(16.dp))
         AiField()
         Spacer(Modifier.height(8.dp))
+        ProjectCard()
+        Spacer(Modifier.height(8.dp))
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glassFill()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -175,5 +177,53 @@ internal fun AiField() {
             Text(if (useGemini) "Gemini" else "Claude", fontSize = 13.sp)
         }
         TextButton(onClick = { ask() }, enabled = query.isNotBlank()) { Text("Спитати") }
+    }
+}
+
+/**
+ * Картка проєкту: пишеш промт, кнопка копіює його й відкриває проєкт у браузері (вставляєш і надсилаєш сам).
+ * Адреса проєкту лишається лише на планшеті (налаштування), у публічний код не потрапляє:
+ * її вказують один раз кнопкою «Вказати адресу» зі скопійованого посилання claude.ai.
+ */
+@Composable
+internal fun ProjectCard() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("launcher", android.content.Context.MODE_PRIVATE) }
+    var url by remember { mutableStateOf(prefs.getString("project_url", "") ?: "") }
+    var text by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val clipboard = remember { context.getSystemService(android.content.ClipboardManager::class.java) }
+    fun clipText() = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glassFill()).padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = text, onValueChange = { text = it }, singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.weight(1f).padding(vertical = 16.dp),
+            decorationBox = { inner ->
+                if (text.isEmpty()) Text(if (note.isNotEmpty()) note else if (url.isEmpty()) "Проєкт: скопіюй його адресу й натисни «Вказати адресу»" else "Промт для проєкту",
+                    fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                inner()
+            }
+        )
+        if (url.isEmpty()) {
+            TextButton(onClick = {
+                val c = clipText()
+                if (c.startsWith("https://claude.ai/")) { url = c; prefs.edit().putString("project_url", c).apply(); note = "" }
+                else note = "У буфері немає посилання claude.ai"
+            }) { Text("Вказати адресу", fontSize = 13.sp) }
+        } else {
+            TextButton(onClick = {
+                if (text.isNotBlank()) clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("prompt", text))
+                runCatching {
+                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    note = if (text.isNotBlank()) "Промт скопійовано: вставте його в проєкті" else ""
+                    text = ""
+                }.onFailure { note = "Не вдалося відкрити проєкт" }
+            }) { Text("Відкрити", fontSize = 13.sp) }
+        }
     }
 }
