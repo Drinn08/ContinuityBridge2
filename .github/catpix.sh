@@ -26,7 +26,7 @@ shot 01-home; dump home
 fail=0; note() { echo "$1" | tee -a catpix/result.txt; }
 
 # Меню програм: смик вгору від нижньої смужки
-adb shell input swipe $((W/2)) $((H-90)) $((W/2)) $((H/4)) 300; sleep 2; shot 02-drawer
+adb shell input swipe $((W/2)) $((H-230)) $((W/2)) $((H/4)) 300; sleep 2; shot 02-drawer
 adb shell input swipe $((W/2)) 150 $((W/2)) $((H-200)) 300; sleep 2; shot 03-drawer-closed
 
 # Два значки з головного: центри за підписами
@@ -36,11 +36,12 @@ s=open('catpix/home.xml',encoding='utf-8').read()
 out=[]
 for m in re.finditer(r'text="([^"]+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',s):
     t,x1,y1,x2,y2=m.groups(); x1,y1,x2,y2=map(int,(x1,y1,x2,y2))
-    if y1>300 and y2<1100 and (x2-x1)<260: out.append((t,(x1+x2)//2,(y1+y2)//2-20))
+    if y1>450 and y2<1300 and (x2-x1)<260 and t not in ('Телефон','Програми','Віджет'): out.append((t,(x1+x2)//2,(y1+y2)//2-20))
+out.sort(key=lambda o:(o[2]//150,o[1]))
 for o in out[:6]: print(*o[1:], o[0])
 P
 cat catpix/cells.txt
-read ax ay an < <(sed -n 1p catpix/cells.txt); read bx by bn < <(sed -n 2p catpix/cells.txt)
+read ax ay an < <(sed -n 2p catpix/cells.txt); read bx by bn < <(sed -n 3p catpix/cells.txt)
 if [ -n "$ax" ] && [ -n "$bx" ]; then
   # Довге утримання, потім перетягування на другий значок (синтетичні дотики з паузами)
   adb shell input motionevent DOWN $ax $ay; sleep 1
