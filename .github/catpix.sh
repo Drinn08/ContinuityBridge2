@@ -25,9 +25,9 @@ dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u
 shot 01-home; dump home
 fail=0; note() { echo "$1" | tee -a catpix/result.txt; }
 
-# Меню програм: смик вгору від нижньої смужки
-adb shell input swipe $((W/2)) $((H-230)) $((W/2)) $((H/4)) 300; sleep 2; shot 02-drawer
-adb shell input swipe $((W/2)) 150 $((W/2)) $((H-200)) 300; sleep 2; shot 03-drawer-closed
+# Меню програм: смик вгору від порожнього місця нижньої смужки (ліворуч від кнопок)
+adb shell input swipe $((W/5)) $((H-230)) $((W/5)) $((H/5)) 400; sleep 2; shot 02-drawer; adb shell input keyevent BACK; sleep 2; shot 03-drawer-closed
+adb shell cmd statusbar collapse
 
 # Діагностика вводу: дотик по «Програми» і довге утримання значка
 read px py < <(python3 - <<'P'
