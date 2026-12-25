@@ -181,11 +181,16 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             }
         }
 
-        AnimatedVisibility(
-            drawer,
-            enter = slideInVertically(androidx.compose.animation.core.spring(0.85f, 380f)) { it / 3 } + fadeIn(),
-            exit = slideOutVertically(androidx.compose.animation.core.tween(180)) { it / 3 } + fadeOut(androidx.compose.animation.core.tween(160))
-        ) {
+        // Меню завжди готове, але за екраном: відкриття - лише рух шару, без важкого першого складання
+        val open = androidx.compose.animation.core.animateFloatAsState(
+            if (drawer) 1f else 0f,
+            if (drawer) androidx.compose.animation.core.spring(0.85f, 380f) else androidx.compose.animation.core.tween(180),
+            label = "drawer"
+        )
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            translationY = (1f - open.value) * size.height
+            alpha = open.value.coerceIn(0f, 1f)
+        }) {
             Drawer(apps, onClose = { drawer = false }, onLong = { sheet = Sheet.DrawerApp(it.pkg) })
         }
     }
@@ -287,9 +292,9 @@ private fun PcCard() {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         Spacer(Modifier.width(8.dp))
-        PcButton("Миша", Tint.Green, ready) { PcBridge.tabletInput() }
+        PcButton("Миша", null, ready) { PcBridge.tabletInput() }
         Spacer(Modifier.width(8.dp))
-        PcButton("Буфер", Tint.Violet, ready) {
+        PcButton("Буфер", null, ready) {
             val text = context.clipboardText()
             if (text.isNotBlank()) PcBridge.sendClipboard(text)
             else context.startActivity(Intent(context, com.ecosystem.continuity.pc.ClipSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -299,12 +304,13 @@ private fun PcCard() {
 }
 
 @Composable
-private fun PcButton(text: String, color: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit) {
+private fun PcButton(text: String, color: androidx.compose.ui.graphics.Color?, enabled: Boolean, onClick: () -> Unit) {
+    // Кольором виділено лише головну дію, решта - просто світла напівпрозора заливка (без скла на склі)
     Box(
-        Modifier.clip(RoundedCornerShape(50)).background(if (enabled) color else MaterialTheme.colorScheme.surfaceContainerHighest)
+        Modifier.clip(RoundedCornerShape(50)).background(if (enabled && color != null) color else Color(0x26FFFFFF))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (enabled) Tint.Ink else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (!enabled) MaterialTheme.colorScheme.onSurfaceVariant else if (color != null) Tint.Ink else Color.White)
     }
 }
 
