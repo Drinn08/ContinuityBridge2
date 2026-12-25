@@ -25,6 +25,15 @@ dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u
 shot 01-home; dump home
 fail=0; note() { echo "$1" | tee -a catpix/result.txt; }
 
+# Огляд вигляду: дашборд без дозволу, потім з дозволом, у двох орієнтаціях (запуск саме CatPix, не системного столу)
+sleep 4; shot look-1-portrait-or-default
+adb shell pm grant $app android.permission.READ_CALENDAR; adb shell am force-stop $app
+adb shell am start -n $app/.launcher.LauncherActivity; sleep 7; shot look-2-calendar-granted
+adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; sleep 5; shot look-3-rotated0
+adb shell settings put system user_rotation 1; sleep 5; shot look-4-rotated1
+adb shell settings put system user_rotation 0; sleep 2
+adb shell am start -n $app/.launcher.LauncherActivity; sleep 4
+
 # Меню програм: смик вгору від порожнього місця нижньої смужки (ліворуч від кнопок)
 adb shell input swipe $((W/5)) $((H-230)) $((W/5)) $((H/5)) 400; sleep 2; shot 02-drawer; adb shell input keyevent BACK; sleep 2; shot 03-drawer-closed
 adb shell cmd statusbar collapse
