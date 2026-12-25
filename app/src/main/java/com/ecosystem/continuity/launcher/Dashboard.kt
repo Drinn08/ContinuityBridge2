@@ -66,7 +66,7 @@ internal fun Dashboard() {
     val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
     val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)) }
     Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
-        Text(time, fontSize = 72.sp, fontWeight = FontWeight.Light, fontFeatureSettings = "tnum", maxLines = 1)
+        Text(time, fontSize = 72.sp, fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1)
         Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
         Column(
@@ -87,7 +87,7 @@ internal fun Dashboard() {
                 Text(whenText(next, now), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 events.drop(1).take(3).forEach { e ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(dayTime(e.begin, now), fontSize = 13.sp, fontFeatureSettings = "tnum",
+                        Text(dayTime(e.begin, now), fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(e.title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
