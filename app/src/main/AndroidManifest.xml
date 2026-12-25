@@ -67,6 +67,17 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- Приймає закріплені ярлики (веб-сторінки з Chrome тощо), коли CatPix обрано головним екраном -->
+        <activity
+            android:name=".launcher.PinShortcutActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
         <!-- Власний головний екран планшета. Не за замовчуванням: його обирають у налаштуваннях -->
         <activity
             android:name=".launcher.LauncherActivity"

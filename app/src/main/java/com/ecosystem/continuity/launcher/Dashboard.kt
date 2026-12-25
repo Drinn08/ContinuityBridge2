@@ -31,6 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,31 +57,30 @@ internal data class CalEvent(val title: String, val begin: Long, val end: Long, 
 internal fun Dashboard() {
     val context = LocalContext.current
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) { now = System.currentTimeMillis(); delay(60_000 - now % 60_000) }   // зміна хвилини
-    }
+    LaunchedEffect(Unit) { CardPrefs.load(context) }
+    WhileStarted { while (true) { now = System.currentTimeMillis(); delay(60_000 - now % 60_000) } }   // зміна хвилини, лише поки екран на виду
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var events by remember { mutableStateOf<List<CalEvent>>(emptyList()) }
-    LaunchedEffect(granted, now / 300_000) {
-        if (granted) events = withContext(Dispatchers.IO) { loadEvents(context, now) }
+    LaunchedEffect(granted, now / 300_000, CardPrefs.on("calendar")) {
+        if (granted && CardPrefs.on("calendar")) events = withContext(Dispatchers.IO) { loadEvents(context, now) }
     }
 
     val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
     val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)) }
     Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
-        Text(time, fontSize = 72.sp, // тінь, щоб читалось на світлих шпалерах
+        if (CardPrefs.on("clock")) Text(time, fontSize = 72.sp, // тінь, щоб читалось на світлих шпалерах
              fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum", shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color(0x99000000), blurRadius = 12f)), maxLines = 1)
-        Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
+        if (CardPrefs.on("clock")) Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
             style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color(0x99000000), blurRadius = 12f)))
         Spacer(Modifier.height(16.dp))
-        AiField()
-        Spacer(Modifier.height(8.dp))
-        ProjectCard()
-        Spacer(Modifier.height(8.dp))
-        Column(
+        if (CardPrefs.on("ai")) { AiField(); Spacer(Modifier.height(8.dp)) }
+        if (CardPrefs.on("project")) { ProjectCard(); Spacer(Modifier.height(8.dp)) }
+        PinnedRow()
+        if (PinStore.pins.isNotEmpty()) Spacer(Modifier.height(8.dp))
+        if (CardPrefs.on("calendar")) Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(glassFill()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -224,6 +229,76 @@ internal fun ProjectCard() {
                     text = ""
                 }.onFailure { note = "Не вдалося відкрити проєкт" }
             }) { Text("Відкрити", fontSize = 13.sp) }
+        }
+    }
+}
+
+/** Які картки видно на головному: спокійний набір за замовчуванням, решту вмикають у меню довгого утримання. */
+internal object CardPrefs {
+    val all = listOf("clock" to "Годинник і дата", "calendar" to "Календар", "pc" to "Картка ПК",
+        "phone" to "Картка телефона", "ai" to "Поле ШІ", "project" to "Картка проєкту")
+    private val defaults = setOf("clock", "calendar", "pc", "phone")
+    val enabled = mutableStateListOf<String>().apply { addAll(defaults) }
+    private var loaded = false
+    fun load(c: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        c.getSharedPreferences("launcher", android.content.Context.MODE_PRIVATE).getString("cards", null)
+            ?.let { enabled.clear(); enabled.addAll(it.split(',').filter { k -> k.isNotBlank() }) }
+    }
+    fun on(key: String) = key in enabled
+    fun toggle(c: android.content.Context, key: String) {
+        if (key in enabled) enabled.remove(key) else enabled.add(key)
+        c.getSharedPreferences("launcher", android.content.Context.MODE_PRIVATE).edit().putString("cards", enabled.joinToString(",")).apply()
+    }
+}
+
+/** Цикл, що працює лише поки екран із CatPix на виду: у фоні й при вимкненому екрані нічого не тікає. */
+@Composable
+internal fun WhileStarted(block: suspend () -> Unit) {
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { block() }
+    }
+}
+
+/** Рядок закріплених ярликів (веб-сторінки й інше), які надіслала система. Довге утримання прибирає. */
+@Composable
+internal fun PinnedRow() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { PinStore.load(context) }
+    if (PinStore.pins.isEmpty()) return
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(PinStore.pins.toList(), key = { it.pkg + it.id }) { pin ->
+            val icon = remember(pin) {
+                runCatching {
+                    val la = context.getSystemService(android.content.pm.LauncherApps::class.java)
+                    val q = android.content.pm.LauncherApps.ShortcutQuery().setPackage(pin.pkg).setShortcutIds(listOf(pin.id))
+                        .setQueryFlags(android.content.pm.LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+                    val info = la.getShortcuts(q, android.os.Process.myUserHandle())?.firstOrNull() ?: return@runCatching null
+                    val d = la.getShortcutIconDrawable(info, 0) ?: return@runCatching null
+                    val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+                    d.setBounds(0, 0, 64, 64); d.draw(android.graphics.Canvas(bmp))
+                    bmp.asImageBitmap()
+                }.getOrNull()
+            }
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(glassFill())
+                    .pointerInput(pin) {
+                        detectTapGestures(
+                            onTap = {
+                                runCatching {
+                                    context.getSystemService(android.content.pm.LauncherApps::class.java)
+                                        .startShortcut(pin.pkg, pin.id, null, null, android.os.Process.myUserHandle())
+                                }.onFailure { LauncherJournal.note(context, LauncherJournal.LaunchFailed()) }
+                            },
+                            onLongPress = { PinStore.remove(context, pin) })
+                    }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(24.dp))
+                Text(pin.label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

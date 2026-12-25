@@ -87,6 +87,7 @@ private sealed interface Sheet {
     data class DockApp(val pkg: String) : Sheet
     object PickWidget : Sheet
     object HomeMenu : Sheet
+    object Cards : Sheet
     data class Name(val pkg: String?, val key: String?, val initial: String) : Sheet
 }
 
@@ -271,12 +272,12 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Box(Modifier.weight(1f)) { Dashboard() }
-                    Column(Modifier.weight(1f)) { PcCard(); PhoneCard() }
+                    Column(Modifier.weight(1f)) { if (CardPrefs.on("pc")) PcCard(); if (CardPrefs.on("phone")) PhoneCard() }
                 }
             } else {
                 Dashboard()
-                PcCard()
-                PhoneCard()
+                if (CardPrefs.on("pc")) PcCard()
+                if (CardPrefs.on("phone")) PhoneCard()
             }
             if (home.widgets.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
@@ -492,8 +493,14 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SET_WALLPAPER), "Шпалери")) }
                 }
                 Option("Усі програми") { close(); setDrawer(true) }
+                Option("Картки на головному…") { sheet = Sheet.Cards }
                 Option(if (desk) "Вимкнути режим стіл" else "Увімкнути режим стіл") { DeskPrefs.set(context, if (desk) "off" else "on"); close() }
                 Option("Режим стіл: автоматично за клавіатурою") { DeskPrefs.set(context, "auto"); close() }
+            }
+            is Sheet.Cards -> Menu("Картки на головному", close) {
+                CardPrefs.all.forEach { (key, name) ->
+                    Option((if (CardPrefs.on(key)) "✓  " else "○  ") + name) { CardPrefs.toggle(context, key) }
+                }
             }
             is Sheet.DockApp -> Menu(byPkg[current.pkg]?.label ?: "", close) {
                 Option("Прибрати з дока") { home.removeFromDock(current.pkg); close() }
