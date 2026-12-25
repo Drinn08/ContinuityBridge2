@@ -120,7 +120,7 @@ class PcBridgeService : Service() {
     /** Кнопки сповіщення: відключити, а якщо Tailscale не ввімкнувся сам, то й відкрити його. */
     private fun actions(): List<Notification.Action> {
         val actions = mutableListOf<Notification.Action>()
-        val tailscale = if (PcBridge.problem.value == PcProblem.TAILSCALE_OFF) Tailscale.openIntent(this) else null
+        val tailscale: Intent? = null   // Tailscale не використовуємо: кнопку прибрано
         if (tailscale != null) {
             actions += action(
                 "Увімкнути Tailscale",

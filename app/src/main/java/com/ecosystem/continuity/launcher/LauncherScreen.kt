@@ -31,6 +31,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.calculateTargetValue
 import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -113,6 +121,21 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         glide(if (projected > 0.5f) 1f else 0f, -v / screenH, false)
     }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    // Перетягування значків: що тягнемо, де палець (у координатах вікна), чи справді зсунулись, межі комірок
+    var dragItem by remember { mutableStateOf<Item?>(null) }
+    var dragPos by remember { mutableStateOf(Offset.Zero) }
+    var dragDist by remember { mutableStateOf(0f) }
+    var lastDragEnd by remember { mutableStateOf(0L) }
+    var lastFlip by remember { mutableStateOf(0L) }
+    val cellBounds = remember { mutableMapOf<String, Rect>() }
+    val view = LocalView.current
+    fun open(app: AppEntry, from: Rect?) {
+        val options = if (reduced || from == null) null else
+            android.app.ActivityOptions.makeScaleUpAnimation(
+                view, from.left.toInt(), from.top.toInt(), from.width.toInt(), from.height.toInt()
+            ).toBundle()
+        LauncherApps.launch(context, app, options)
+    }
 
     LaunchedEffect(packagesTick) { apps = withContext(Dispatchers.Default) { LauncherApps.load(context) } }
     LaunchedEffect(Unit) { PcBridge.loadSaved(context) }
@@ -158,7 +181,19 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             .statusBarsPadding().navigationBarsPadding()
     ) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
-        Column(Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)) {
+        Column(
+            Modifier.fillMaxSize()
+                // Смик вниз по головному відкриває шторку сповіщень
+                .pointerInput(Unit) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onVerticalDrag = { _, dy -> total += dy },
+                        onDragEnd = { if (total > 160.dp.toPx()) expandNotifications(context) }
+                    )
+                }
+                .padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)
+        ) {
             PcCard()
             PhoneCard()
             if (home.widgets.isNotEmpty()) {
@@ -178,13 +213,117 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     )
                 }
             } else {
-                LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(home.items, key = { it.id }) { item ->
-                        when (item) {
-                            is AppItem -> byPkg[item.pkg]?.let { app ->
-                                AppCell(app, onClick = { LauncherApps.launch(context, app) }, onLong = { sheet = Sheet.HomeApp(app.pkg) })
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val cols = maxOf(3, (maxWidth / 112.dp).toInt())
+                    val rows = maxOf(1, ((maxHeight - 28.dp) / 104.dp).toInt())
+                    val per = cols * rows
+                    val pages = maxOf(1, (home.items.size + per - 1) / per)
+                    val pager = rememberPagerState { pages }
+                    var origin by remember { mutableStateOf(Offset.Zero) }
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val screenW = with(density) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
+                    val edge = with(density) { 56.dp.toPx() }
+
+                    fun finishDrag() {
+                        val item = dragItem ?: return
+                        dragItem = null
+                        lastDragEnd = System.currentTimeMillis()
+                        if (dragDist < 24f) {
+                            // Утримали без руху: звичайне меню значка
+                            sheet = when (item) {
+                                is AppItem -> Sheet.HomeApp(item.pkg)
+                                is FolderItem -> Sheet.FolderMenu(item.key)
                             }
-                            is FolderItem -> FolderCell(item, byPkg, onClick = { sheet = Sheet.Folder(item.key, it) }, onLong = { sheet = Sheet.FolderMenu(item.key) })
+                            return
+                        }
+                        val hit = cellBounds.entries.firstOrNull { it.key != item.id && it.value.contains(dragPos) } ?: return
+                        val r = hit.value
+                        val rel = (dragPos.x - r.left) / r.width
+                        if (item is AppItem && rel in 0.3f..0.7f) { home.mergeInto(item.id, hit.key); return }
+                        val target = home.items.indexOfFirst { it.id == hit.key }
+                        val from = home.items.indexOfFirst { it.id == item.id }
+                        if (target < 0 || from < 0) return
+                        var to = target + if (rel > 0.5f) 1 else 0
+                        if (from < to) to -= 1
+                        home.move(item.id, to)
+                    }
+
+                    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+                        HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = 28.dp), userScrollEnabled = dragItem == null) { page ->
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (r in 0 until rows) Row(Modifier.weight(1f).fillMaxWidth()) {
+                                    for (c in 0 until cols) {
+                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                            val item = home.items.getOrNull(page * per + r * cols + c)
+                                            if (item != null) key(item.id) {
+                                                DisposableEffect(item.id) { onDispose { cellBounds.remove(item.id) } }
+                                                Box(
+                                                    Modifier
+                                                        .onGloballyPositioned { cellBounds[item.id] = it.boundsInRoot() }
+                                                        .graphicsLayer { alpha = if (dragItem?.id == item.id) 0.25f else 1f }
+                                                        .pointerInput(item.id) {
+                                                            detectDragGesturesAfterLongPress(
+                                                                onDragStart = { off ->
+                                                                    dragItem = item; dragDist = 0f
+                                                                    dragPos = (cellBounds[item.id]?.topLeft ?: Offset.Zero) + off
+                                                                },
+                                                                onDrag = { change, delta ->
+                                                                    change.consume()
+                                                                    dragPos += delta
+                                                                    dragDist += delta.getDistance()
+                                                                    // Біля краю гортаємо сторінку, але не частіше за раз на 0,7 с
+                                                                    val now = System.currentTimeMillis()
+                                                                    if (now - lastFlip > 700) {
+                                                                        val go = if (dragPos.x < edge) -1 else if (dragPos.x > screenW - edge) 1 else 0
+                                                                        val next = pager.currentPage + go
+                                                                        if (go != 0 && next in 0 until pages) {
+                                                                            lastFlip = now
+                                                                            scope.launch { pager.animateScrollToPage(next) }
+                                                                        }
+                                                                    }
+                                                                },
+                                                                onDragEnd = { finishDrag() },
+                                                                onDragCancel = { dragItem = null }
+                                                            )
+                                                        }
+                                                ) {
+                                                    when (item) {
+                                                        is AppItem -> byPkg[item.pkg]?.let { app ->
+                                                            AppCell(app, onClick = {
+                                                                if (System.currentTimeMillis() - lastDragEnd > 400) open(app, cellBounds[item.id])
+                                                            }, onLong = null)
+                                                        }
+                                                        is FolderItem -> FolderCell(item, byPkg, onClick = {
+                                                            if (System.currentTimeMillis() - lastDragEnd > 400) sheet = Sheet.Folder(item.key, it)
+                                                        }, onLong = null)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (pages > 1) Row(
+                            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            repeat(pages) { i ->
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (i == pager.currentPage) 0.95f else 0.35f)))
+                            }
+                        }
+                        // Піднятий значок їде за пальцем
+                        dragItem?.let { item ->
+                            Box(
+                                Modifier.width(96.dp)
+                                    .offset { IntOffset((dragPos.x - origin.x - 48.dp.toPx()).roundToInt(), (dragPos.y - origin.y - 56.dp.toPx()).roundToInt()) }
+                                    .graphicsLayer { scaleX = 1.12f; scaleY = 1.12f; shadowElevation = 24f }
+                            ) {
+                                when (item) {
+                                    is AppItem -> byPkg[item.pkg]?.let { AppCell(it, onClick = {}, onLong = null) }
+                                    is FolderItem -> FolderCell(item, byPkg, onClick = {}, onLong = null)
+                                }
+                            }
                         }
                     }
                 }
@@ -444,7 +583,7 @@ private fun DockIcon(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
+private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: (() -> Unit)?) {
     Column(
         Modifier.touch(onClick, onLong).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -458,7 +597,7 @@ private fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: () -> Unit) {
 /** Папка: чотири значки в рамці. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick: (Offset) -> Unit, onLong: () -> Unit) {
+private fun FolderCell(folder: FolderItem, byPkg: Map<String, AppEntry>, onClick: (Offset) -> Unit, onLong: (() -> Unit)?) {
     var center by remember { mutableStateOf(Offset.Zero) }
     Column(
         Modifier.onGloballyPositioned { center = it.boundsInRoot().center }.touch({ onClick(center) }, onLong).padding(8.dp),
@@ -609,5 +748,14 @@ private fun FolderOverlay(
                 }
             }
         }
+    }
+}
+
+
+/** Шторка сповіщень (потрібен дозвіл EXPAND_STATUS_BAR, він звичайний і видається при встановленні). */
+private fun expandNotifications(context: android.content.Context) {
+    runCatching {
+        val service = context.getSystemService("statusbar")
+        Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(service)
     }
 }
