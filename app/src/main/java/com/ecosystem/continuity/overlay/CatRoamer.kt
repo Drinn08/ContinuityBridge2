@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.view.Gravity
+import android.os.Build
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import kotlin.math.PI
 import kotlin.math.abs
@@ -53,15 +55,20 @@ class CatRoamer(
         if (running) finish()
     }
 
-    // Повноекранні ігри й відео без доступу до вмісту екрана не розпізнати (вікно накладки не бачить рядка стану),
-    // тому котик виходить лише на 15–20 секунд раз на хвилину-півтори й не ловить дотики.
-    private fun fullscreen() = false
+    /** Повноекранна гра чи відео: системні панелі сховані. Вікно накладки теж отримує цей стан, доступ до вмісту екрана не потрібен */
+    private fun fullscreen(): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val ins = home.rootView.rootWindowInsets ?: return false
+        val bars = ins.isVisible(WindowInsets.Type.statusBars())
+        android.util.Log.d("CatRoam", "statusBars visible=$bars")
+        return !bars
+    }
 
     private fun start() {
         android.util.Log.d("CatRoam", "start running=$running can=${canRoam()} w=${home.measuredWidth}")
         if (running) return
         if (!canRoam() || fullscreen() || home.measuredWidth == 0) { schedule(); return }
-        val cat = CatView(app).apply { become(home.coatName()) }
+        val cat = CatView(app).apply { become(home.coatName()); rim = true }
         val w = home.measuredWidth
         val h = home.measuredHeight
         val p = WindowManager.LayoutParams(

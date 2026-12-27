@@ -391,7 +391,16 @@ class CatView(context: Context) : View(context) {
         else -> 0
     }
 
+    /** Тонка світла обводка для котика, що гуляє по темних програмах */
+    var rim = false
+
+    private fun rimLine(c: Canvas, path: Path, width: Float) {
+        line.color = Color.WHITE; line.strokeWidth = width; line.alpha = 120
+        c.drawPath(path, line)
+    }
+
     private fun shape(c: Canvas, path: Path, color: Int?, stroke: Int? = null, thick: Float = 0f, alpha: Float = 1f) {
+        if (rim && alpha > 0.5f) { if (color != null) rimLine(c, path, 2.2f) else if (stroke != null) rimLine(c, path, thick + 2.2f) }
         if (color != null) { fill.color = color; fill.alpha = (Color.alpha(color) * alpha).toInt(); c.drawPath(path, fill) }
         if (stroke != null) {
             line.color = stroke; line.strokeWidth = thick
@@ -401,6 +410,7 @@ class CatView(context: Context) : View(context) {
 
     private fun oval(c: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int, stroke: Int? = null, alpha: Float = 1f) {
         box.set(x, y, x + w, y + h)
+        if (rim && alpha > 0.5f) { line.color = Color.WHITE; line.strokeWidth = 2.2f; line.alpha = 120; c.drawOval(box, line) }
         fill.color = color; fill.alpha = (Color.alpha(color) * alpha).toInt()
         c.drawOval(box, fill)
         if (stroke != null) {
