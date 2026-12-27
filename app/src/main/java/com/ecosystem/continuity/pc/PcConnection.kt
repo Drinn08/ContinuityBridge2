@@ -512,6 +512,9 @@ class PcConnection(
                     runSession(channel)
                 }
             } catch (e: DeniedException) {
+                // Відмова на AUTH остаточна: ПК із перевіреним сертифікатом не знає нашого токена.
+                // Тимчасова відмова буває лише під час додавання (addPc), там ключ не чіпаємо
+                PeerLink.clear(context)
                 PcBridge.problem.value = PcProblem.NOT_PAIRED
                 show("${pc.name} більше не знає цей телефон. Додайте його знову")
                 return
@@ -736,9 +739,9 @@ class PcConnection(
                     .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", message.text))
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
             }
-            PcMessageType.PEER_INFO -> message.text.split("|").let { p ->
-                // «ключ|адреса1,адреса2»: ПК знайомить пристрої для прямого каналу
-                if (p.size >= 2 && p[0].length in 16..128) PeerLink.configure(p[0], p[1].split(",").filter { it.isNotBlank() })
+            // ПК знайомить пристрої для прямого каналу
+            PcMessageType.PEER_INFO -> PeerInfo.parse(message.text)?.let { info ->
+                PeerLink.configure(info) { store.load() != null }
             }
             PcMessageType.PHONE_STATE -> message.text.split("|").let { p ->
                 val pct = p.getOrNull(1)?.toIntOrNull()
