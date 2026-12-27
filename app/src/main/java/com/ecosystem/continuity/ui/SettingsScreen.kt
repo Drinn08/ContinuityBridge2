@@ -88,6 +88,36 @@ fun SettingsScreen(onBack: () -> Unit, onPhones: () -> Unit) {
                 com.ecosystem.continuity.overlay.TabletOverlay.setEnabled(context, on.value)
             }
         }
+        SettingsGroup("Звук") {
+            val playing by com.ecosystem.continuity.pc.AudioToPc.active.collectAsState()
+            val problem by com.ecosystem.continuity.pc.AudioToPc.problem.collectAsState()
+            val ready by PcBridge.isReady.collectAsState()
+            val capture = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+                val data = r.data
+                if (r.resultCode == android.app.Activity.RESULT_OK && data != null) {
+                    com.ecosystem.continuity.pc.AudioToPc.start(context, r.resultCode, data)
+                }
+            }
+            val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+                if (ok) capture.launch(com.ecosystem.continuity.pc.AudioToPc.projectionIntent(context))
+            }
+            SettingsRow(
+                "Звук планшета на комп'ютері",
+                when {
+                    playing -> "Увімкнено: звук грає на ПК. Дотик вимикає"
+                    problem.isNotEmpty() -> problem
+                    !ready -> "Спершу підключіть комп'ютер"
+                    else -> "Вимкнено. Деякі програми забороняють захоплення звуку"
+                },
+                enabled = playing || ready
+            ) {
+                if (playing) com.ecosystem.continuity.pc.AudioToPc.stop(context)
+                else if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) capture.launch(com.ecosystem.continuity.pc.AudioToPc.projectionIntent(context))
+                else mic.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
+        }
         SettingsGroup("Режим очікування") {
             SettingsRow("Годинник на планшеті", "Вмикається, коли планшет 3 хвилини без діла. Вибір заставки") {
                 runCatching { context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }

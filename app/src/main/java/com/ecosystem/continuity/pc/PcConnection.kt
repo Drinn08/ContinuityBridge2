@@ -137,6 +137,9 @@ class PcConnection(
         pairingAnswer?.complete(accepted)
     }
 
+    /** Канал для потоку звуку, доки є зв'язок з ПК; null, якщо його немає. */
+    fun audioChannel(): PcChannel? = ready
+
     fun lockPc() = send { it.write(PcMessage(PcMessageType.LOCK)) }
 
     fun setScale(percent: Int) = send { it.write(PcMessage(PcMessageType.SET_SCALE, size = percent.toLong())) }

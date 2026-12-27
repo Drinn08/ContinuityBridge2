@@ -41,6 +41,8 @@
         tools:targetApi="tiramisu" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Після перезавантаження зв'язок з комп'ютером повертається сам -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -158,6 +160,11 @@
         </service>
 
         <!-- Служба перехоплення сповіщень -->
+        <service
+            android:name=".pc.AudioToPcService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <service
             android:name=".services.EcosystemNotificationService"
             android:exported="true"
