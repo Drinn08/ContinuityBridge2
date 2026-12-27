@@ -218,6 +218,20 @@ class CatView(context: Context) : View(context) {
         wake()
     }
 
+    /** Іде чи біжить: нахил уздовж руху, вуха назад, тіло трохи витягується, хвіст махнув; вага йде з підскоками вікна */
+    fun stride(dir: Int) {
+        if (mood == Mood.SLEEP || !moves) return
+        val now = SystemClock.uptimeMillis()
+        tilt.play(now, 1.4, 0.0, 6.0 * dir, 6.0 * dir, 0.0)
+        turn.play(now, 1.4, 0.0, 10.0 * dir, 10.0 * dir, 0.0)
+        earL.play(now, 1.4, 0.0, -9.0, -9.0, 0.0)
+        earR.play(now, 1.4, 0.0, 9.0, 9.0, 0.0)
+        sqX.play(now, 1.4, 1.0, 1.06, 1.06, 1.0)
+        sqY.play(now, 1.4, 1.0, 0.95, 0.95, 1.0)
+        swish(now, 1)
+        wake()
+    }
+
     /** Котика гладять: мружиться й пускає сердечка */
     fun pet() {
         val now = SystemClock.uptimeMillis()

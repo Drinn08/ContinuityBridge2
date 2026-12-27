@@ -100,6 +100,7 @@ class CatRoamer(
         val p = lp ?: return
         val v = view ?: return
         val sx = p.x; val sy = p.y
+        v.stride(if (tx >= sx) 1 else -1)
         val steps = ((abs(tx - sx) / d) / 90).toInt().coerceIn(2, 8)
         step?.let { handler.removeCallbacks(it) }
         val t0 = android.os.SystemClock.uptimeMillis()
