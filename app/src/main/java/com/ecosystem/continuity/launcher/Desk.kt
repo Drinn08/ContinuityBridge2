@@ -243,8 +243,11 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         // Пуск виїжджає пружиною над панеллю
         val start = remember { Animatable(0f) }
         LaunchedEffect(startOpen) { withContext(FullMotion) { start.animateTo(if (startOpen) 1f else 0f, if (startOpen) Motion.quickIn else Motion.quickOut) } }
-        if (start.value > 0.01f) {
-            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, ::launch, { startOpen = false },
+        // Прогрів: Пуск один раз складається невидимо, тож перше справжнє відкриття не гальмує
+        var warm by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) { delay(1200); warm = false }
+        if (start.value > 0.01f || warm) {
+            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, warm && !startOpen, ::launch, { startOpen = false },
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer {
                     alpha = start.value.coerceIn(0f, 1f); translationY = (1f - start.value) * 40.dp.toPx()
                     val s = 0.96f + 0.04f * start.value; scaleX = s; scaleY = s
@@ -373,7 +376,7 @@ private fun TaskIcon(app: AppEntry, running: Boolean, onLaunch: (AppEntry) -> Un
 }
 
 @Composable
-private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, seed: String, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, seed: String, warmup: Boolean, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     var tf by remember { mutableStateOf(TextFieldValue(seed, TextRange(seed.length))) }
     val query = tf.text
     var sel by remember { mutableStateOf(0) }
@@ -386,7 +389,7 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
     val list = when { query.isNotBlank() -> results; showAll -> sorted; else -> pinned.take(18) }
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!warmup) runCatching { focus.requestFocus() } }
     LaunchedEffect(sel, grid) { if (!grid && sel in list.indices) runCatching { listState.animateScrollToItem(maxOf(0, sel - 3)) } }
     Column(
         modifier.width(560.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(28.dp))
