@@ -3,11 +3,9 @@ package com.ecosystem.continuity.overlay
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.Handler
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import kotlin.math.PI
@@ -57,11 +55,9 @@ class CatRoamer(
         if (running) finish()
     }
 
-    private fun fullscreen(): Boolean {
-        if (Build.VERSION.SDK_INT < 30) return false
-        val ins = home.rootView.rootWindowInsets ?: return false
-        return !ins.isVisible(WindowInsets.Type.statusBars())
-    }
+    // Повноекранні ігри й відео без доступу до вмісту екрана не розпізнати (вікно накладки не бачить рядка стану),
+    // тому котик виходить лише на 15–20 секунд раз на хвилину-півтори й не ловить дотики.
+    private fun fullscreen() = false
 
     private fun start() {
         if (running) return
