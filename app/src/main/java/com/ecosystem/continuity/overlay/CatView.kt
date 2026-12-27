@@ -283,7 +283,13 @@ class CatView(context: Context) : View(context) {
         }
         if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + 2000 + Random.nextLong(4000) }
         if (petted || now < nextAct) return
-        if (moves) act(now, if (now < alertUntil) 0 else Random.nextInt(1, 12))
+        if (moves) {
+            // Без повторів поспіль: нова дія завжди інша, ніж дві останні
+            var pick = if (now < alertUntil) 0 else Random.nextInt(1, 12)
+            while (pick != 0 && (pick == lastAct || pick == prevAct)) pick = Random.nextInt(1, 12)
+            prevAct = lastAct; lastAct = pick
+            act(now, pick)
+        }
         nextAct = now + busyEvery.first + Random.nextLong(busyEvery.second)
     }
 
@@ -399,6 +405,8 @@ class CatView(context: Context) : View(context) {
 
     /** Тонка світла обводка для котика, що гуляє по темних програмах */
     var rim = false
+    private var lastAct = -1
+    private var prevAct = -1
 
     private fun rimLine(c: Canvas, path: Path, width: Float) {
         line.color = Color.WHITE; line.strokeWidth = width; line.alpha = 220
