@@ -198,7 +198,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
     val context = LocalContext.current
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var battery by remember { mutableStateOf(-1) }
-    LaunchedEffect(Unit) {
+    WhileStarted {   // лише поки екран на виду
         while (true) {
             now = System.currentTimeMillis()
             val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

@@ -307,6 +307,23 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     val screenW = with(density) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
                     val edge = with(density) { 56.dp.toPx() }
 
+                    // Розмір місця під значок: за ним решта значків плавно розсувається, поки один тягнуть
+                    val slotW = with(density) { maxWidth.toPx() / cols }
+                    val slotH = with(density) { ((maxHeight - 28.dp).toPx() - 8.dp.toPx() * (rows - 1)) / rows + 8.dp.toPx() }
+                    val reflow: Pair<Int, Int>? = run {
+                        val d = dragItem ?: return@run null
+                        if (dragDist < 24f) return@run null
+                        val hit = cellBounds.entries.firstOrNull { it.key != d.id && it.value.contains(dragPos) } ?: return@run null
+                        val rel = (dragPos.x - hit.value.left) / hit.value.width
+                        if (d is AppItem && rel in 0.3f..0.7f) return@run null
+                        val target = home.items.indexOfFirst { it.id == hit.key }
+                        val from = home.items.indexOfFirst { it.id == d.id }
+                        if (target < 0 || from < 0) return@run null
+                        var to = target + if (rel > 0.5f) 1 else 0
+                        if (from < to) to -= 1
+                        from to to
+                    }
+
                     fun finishDrag() {
                         val item = dragItem ?: return
                         dragItem = null
@@ -340,10 +357,23 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                                             val item = home.items.getOrNull(page * per + r * cols + c)
                                             if (item != null) key(item.id) {
                                                 DisposableEffect(item.id) { onDispose { cellBounds.remove(item.id) } }
+                                                val index = page * per + r * cols + c
+                                                val newIndex = reflow?.let { (from, to) ->
+                                                    when {
+                                                        from < to && index in (from + 1)..to -> index - 1
+                                                        from > to && index in to until from -> index + 1
+                                                        else -> index
+                                                    }
+                                                } ?: index
+                                                val sameSlotPage = newIndex / per == index / per
+                                                val shiftX by androidx.compose.animation.core.animateFloatAsState(
+                                                    if (sameSlotPage) ((newIndex % per) % cols - (index % per) % cols) * slotW else 0f, Motion.layout, label = "sx")
+                                                val shiftY by androidx.compose.animation.core.animateFloatAsState(
+                                                    if (sameSlotPage) ((newIndex % per) / cols - (index % per) / cols) * slotH else 0f, Motion.layout, label = "sy")
                                                 Box(
                                                     Modifier
                                                         .onGloballyPositioned { cellBounds[item.id] = it.boundsInRoot() }
-                                                        .graphicsLayer { alpha = if (dragItem?.id == item.id) 0.25f else 1f }
+                                                        .graphicsLayer { alpha = if (dragItem?.id == item.id) 0.25f else 1f; translationX = shiftX; translationY = shiftY }
                                                         .pointerInput(item.id) {
                                                             detectDragGesturesAfterLongPress(
                                                                 onDragStart = { off ->
