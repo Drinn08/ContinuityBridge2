@@ -60,4 +60,13 @@ class PeerSenderTest {
         sender.send("3"); done.waitDone()
         assertEquals(listOf("a 1", "b 3"), written)
     }
+
+    @Test fun pingStopsWhenLinkIsStopped() {
+        val done = CountDownLatch(3)
+        val sender = PeerSender({ listOf("a") }, { _, text -> written += text; done.countDown() }, {})
+        var left = 3
+        sender.pingWhile(1) { left-- > 0 }   // повертається сам, коли канал уже не потрібен
+        done.waitDone()
+        assertEquals(List(3) { PeerSender.PING }, written)
+    }
 }

@@ -19,13 +19,30 @@ internal class PeerSender<C>(
         { Thread(it, "peer-send").apply { isDaemon = true } }, ThreadPoolExecutor.DiscardOldestPolicy()
     ).apply { allowCoreThreadTimeOut(true) }
 
-    /** Канали беремо в мить відправки: закритим після зміни ключа нічого не дістанеться. */
-    fun send(text: String) = queue.execute {
-        for (channel in channels()) {
+    /**
+     * Канали беремо в мить відправки: закритим після зміни ключа нічого не дістанеться.
+     * @param to яким каналам це призначено
+     */
+    fun send(text: String, to: (C) -> Boolean = { true }) = queue.execute {
+        for (channel in channels().filter(to)) {
             // Після невдалої відправки лічильник шифру вже не збігається: закриваємо, планшет підключиться знову
             try { write(channel, text) } catch (_: Exception) { close(channel) }
         }
     }
 
-    companion object { const val MAX_WAITING = 50 }
+    /** Тримає канали живими: без пінгів тиха лінія рветься за строком очікування. Займає свій потік. */
+    fun pingWhile(periodMs: Long, active: () -> Boolean) {
+        while (true) {
+            Thread.sleep(periodMs)
+            if (!active()) return
+            send(PING)
+        }
+    }
+
+    companion object {
+        const val MAX_WAITING = 50
+
+        /** Старі версії невідомий текст пропускають, тож протокол лишається сумісним. */
+        const val PING = "PING"
+    }
 }

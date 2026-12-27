@@ -23,11 +23,14 @@ import javax.crypto.spec.SecretKeySpec
 object PeerLink {
     private const val PORT = 47822
     private const val MAX_FRAME = 2048
+
+    /** Удвічі частіше за найкоротший строк тиші (100 с на планшеті): один загублений пінг канал не рве. */
+    private const val PING_MS = 45_000L
     @Volatile private var generation = 0
     /** Усі відкриті канали: на телефоні до планшетів, на планшеті до телефона. */
     private val gate = PeerGate<Channel> { it.close() }
-    /** Шлемо лише від телефона планшетам, у зворотний бік нічого. */
-    private val sender = PeerSender({ gate.channels().filter { it.toTablet } }, Channel::send, Channel::close)
+    /** Дані йдуть лише від телефона планшетам, у зворотний бік самі пінги. */
+    private val sender = PeerSender(gate::channels, Channel::send, Channel::close)
     @Volatile private var lastBattery: String? = null
     @Volatile private var running = false
     @Volatile private var listener: ServerSocket? = null
@@ -43,6 +46,7 @@ object PeerLink {
         running = true
         val gen = ++generation
         Thread({ if (isTablet()) clientLoop(gen) else serverLoop(gen) }, "peer-link").apply { isDaemon = true }.start()
+        Thread({ sender.pingWhile(PING_MS) { running && gen == generation } }, "peer-ping").apply { isDaemon = true }.start()
     }
 
     fun stop() { running = false; generation++; runCatching { listener?.close() }; listener = null; gate.update { true } }
@@ -77,13 +81,13 @@ object PeerLink {
     fun sendBattery(percent: Int, charging: Boolean) {
         val text = "BAT|${Build.MODEL.replace('|', ' ')}|$percent|${if (charging) "C" else ""}"
         lastBattery = text
-        sender.send(text)
+        sender.send(text) { it.toTablet }
     }
 
     /** Телефон показує свої сповіщення на планшеті: лише назва й текст, коротко. */
     fun sendNotification(title: String, text: String) {
         val clean = { v: String -> v.replace('|', ' ').replace('\n', ' ').take(120) }
-        sender.send("NOT|${clean(title)}|${clean(text)}")
+        sender.send("NOT|${clean(title)}|${clean(text)}") { it.toTablet }
     }
 
     private fun secret(): ByteArray? =
@@ -169,7 +173,7 @@ object PeerLink {
     }
 
     /** Зашифрований двобічний канал: рукостискання HMAC, далі AES-GCM із лічильником. */
-    private class Channel(private val socket: Socket, key: ByteArray, private val sendDir: Int) {
+    internal class Channel(private val socket: Socket, key: ByteArray, private val sendDir: Int) {
         private val input = DataInputStream(socket.getInputStream())
         private val output = DataOutputStream(socket.getOutputStream())
         private val sessionKey = SecretKeySpec(key, "AES")
