@@ -22,6 +22,15 @@ object AudioToPc {
     val active = MutableStateFlow(false)
     val problem = MutableStateFlow("")
 
+    /** Повертає гучність, яку мав планшет до вимкнення звуку. */
+    fun restoreVolume(context: Context) {
+        val prefs = context.getSharedPreferences("audio", Context.MODE_PRIVATE)
+        if (!prefs.contains("volume")) return
+        val am = context.getSystemService(android.media.AudioManager::class.java)
+        runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, prefs.getInt("volume", 0), 0) }
+        prefs.edit().remove("volume").apply()
+    }
+
     fun projectionIntent(context: Context): Intent =
         context.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()
 
@@ -65,6 +74,7 @@ class AudioToPcService : Service() {
         mp.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() { stopSelf() }
         }, null)
+        muteTablet()
         running = true
         AudioToPc.problem.value = ""
         AudioToPc.active.value = true
@@ -97,8 +107,13 @@ class AudioToPcService : Service() {
             while (running) {
                 val n = record.read(buffer, 0, buffer.size)
                 if (n <= 0) continue
-                val channel = PcBridge.audioChannel()
-                if (channel == null) { announced = null; Thread.sleep(200); continue }
+                // Через інтернет-посередника звук не шлемо: затримка й навантаження
+                val channel = if (PcBridge.route.value == "через інтернет") null else PcBridge.audioChannel()
+                if (channel == null) {
+                    if (announced != null) { announced = null; AudioToPc.restoreVolume(this) }
+                    Thread.sleep(200); continue
+                }
+                if (announced == null) muteTablet()
                 try {
                     if (channel !== announced) {
                         channel.write(PcMessage(PcMessageType.AUDIO_START, text = "pcm16;$rate;2"))
@@ -116,8 +131,19 @@ class AudioToPcService : Service() {
         }
     }
 
+    /** Планшет мовчить, поки звук на ПК. Попередню гучність пам'ятаємо і на випадок збою застосунку. */
+    private fun muteTablet() {
+        val am = getSystemService(android.media.AudioManager::class.java)
+        val prefs = getSharedPreferences("audio", Context.MODE_PRIVATE)
+        if (!prefs.contains("volume")) {
+            prefs.edit().putInt("volume", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)).apply()
+        }
+        runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0) }
+    }
+
     override fun onDestroy() {
         running = false
+        AudioToPc.restoreVolume(this)
         thread?.join(500)
         projection?.stop()
         AudioToPc.active.value = false
