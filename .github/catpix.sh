@@ -71,7 +71,7 @@ if grep -q 'Знайти програму' catpix/d2.xml; then note "PASS: Ctrl+
 # Котик на острівці й у програмі: дозвіл поверх програм, служба острівця, відкрита програма, кадри раз на 2 с
 adb shell appops set $app SYSTEM_ALERT_WINDOW allow
 adb shell am force-stop $app; adb shell am start -n $app/.launcher.LauncherActivity >/dev/null; sleep 8
-adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
+adb shell am start -a android.intent.action.DIAL >/dev/null; sleep 3
 mkdir -p catpix/cat
 for i in $(seq -w 1 24); do adb exec-out screencap -p > catpix/cat/app-$i.png; sleep 2; done
 adb shell dumpsys window windows > catpix/cat/windows-full.txt; grep -i "continuity" catpix/cat/windows-full.txt > catpix/cat/windows.txt; adb shell dumpsys SurfaceFlinger --list | grep -i continuity >> catpix/cat/windows.txt; adb logcat -d -s AndroidRuntime:E System.err:W TabletOverlay:D | tail -30 >> catpix/cat/windows.txt
