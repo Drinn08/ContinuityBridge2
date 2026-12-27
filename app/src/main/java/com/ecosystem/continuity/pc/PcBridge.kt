@@ -90,6 +90,7 @@ object PcBridge {
     fun forget(context: Context) {
         disconnect(context)
         PcStore(context).clear()
+        PeerLink.clear(context)   // після PcStore: пізній PEER_INFO побачить, що ПК уже забуто
         pcName.value = null
         sharedFolder.value = ""
     }

@@ -10,7 +10,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -25,7 +24,8 @@ object PeerLink {
     private const val PORT = 47822
     private const val MAX_FRAME = 2048
     @Volatile private var generation = 0
-    private val servers = CopyOnWriteArrayList<Channel>()
+    /** Усі відкриті канали: на телефоні до планшетів, на планшеті до телефона. */
+    private val gate = PeerGate<Channel> { it.close() }
     @Volatile private var lastBattery: String? = null
     @Volatile private var running = false
     @Volatile private var listener: ServerSocket? = null
@@ -43,25 +43,49 @@ object PeerLink {
         Thread({ if (isTablet()) clientLoop(gen) else serverLoop(gen) }, "peer-link").apply { isDaemon = true }.start()
     }
 
-    fun stop() { running = false; generation++; runCatching { listener?.close() }; listener = null; servers.forEach { it.close() }; servers.clear() }
+    fun stop() { running = false; generation++; runCatching { listener?.close() }; listener = null; gate.update { true } }
 
-    /** ПК прислав ключ і адреси інших пристроїв. */
-    fun configure(secret: String, ips: List<String>) {
-        prefs().edit().putString("secret", secret).putString("ips", ips.joinToString(",")).apply()
+    /**
+     * ПК прислав ключ і адреси інших пристроїв. Новий ключ означає, що ПК когось забув:
+     * усі канали зі старим закриваємо. Той самий ключ нічого не рве.
+     * @param stillPaired перевіряється під замком: повідомлення, що спізнилося після «Забути», ключ не поверне
+     */
+    internal fun configure(info: PeerInfo, stillPaired: () -> Boolean) = gate.update {
+        if (!stillPaired()) return@update false
+        val changed = prefs().getString("secret", null) != info.secret
+        // Порожній перелік із тим самим ключем не стирає відомих адрес
+        if (changed || info.ips.isNotEmpty()) {
+            val edit = prefs().edit().putString("secret", info.secret).putString("ips", info.ips.joinToString(","))
+            // Новий ключ пишемо на диск одразу, щоб після збою не повернувся старий
+            if (changed) edit.commit() else edit.apply()
+        }
+        changed
     }
+
+    /** ПК забули або він забув нас: стираємо ключ, закриваємо канали й порт. Служба може бути й не запущена. */
+    fun clear(context: Context) {
+        gate.update {
+            context.applicationContext.getSharedPreferences("peer", Context.MODE_PRIVATE).edit().clear().commit()
+            true
+        }
+        runCatching { listener?.close() }
+    }
+
+    /** Шлемо лише від телефона планшетам, у зворотний бік нічого. */
+    private fun sendToTablets(text: String) =
+        gate.channels().filter { it.toTablet }.forEach { runCatching { it.send(text) } }
 
     /** Телефон повідомляє заряд усім підключеним планшетам. */
     fun sendBattery(percent: Int, charging: Boolean) {
         val text = "BAT|${Build.MODEL.replace('|', ' ')}|$percent|${if (charging) "C" else ""}"
         lastBattery = text
-        servers.forEach { runCatching { it.send(text) } }
+        sendToTablets(text)
     }
 
     /** Телефон показує свої сповіщення на планшеті: лише назва й текст, коротко. */
     fun sendNotification(title: String, text: String) {
         val clean = { v: String -> v.replace('|', ' ').replace('\n', ' ').take(120) }
-        val line = "NOT|${clean(title)}|${clean(text)}"
-        servers.forEach { runCatching { it.send(line) } }
+        sendToTablets("NOT|${clean(title)}|${clean(text)}")
     }
 
     private fun secret(): ByteArray? =
@@ -76,9 +100,10 @@ object PeerLink {
                 ServerSocket(PORT).use { server ->
                     listener = server
                     server.soTimeout = 0
-                    while (running && gen == generation) {
+                    // Ключ могли стерти, поки порт відкривався
+                    while (running && gen == generation && secret() != null) {
                         val socket = server.accept()
-                        if (gen != generation || servers.size >= 3 || !handshakes.tryAcquire()) { runCatching { socket.close() }; continue }
+                        if (gen != generation || gate.channels().size >= 3 || !handshakes.tryAcquire()) { runCatching { socket.close() }; continue }
                         Thread({ serve(socket) }, "peer-in").apply { isDaemon = true }.start()
                     }
                 }
@@ -93,9 +118,9 @@ object PeerLink {
             // Загальний строк рукостискання 8 с: повільний клієнт відрізається
             val guard = Thread { Thread.sleep(8000); if (channel == null) runCatching { socket.close() } }.apply { isDaemon = true; start() }
             socket.soTimeout = 8000
-            val key = secret() ?: return
-            channel = try { Channel.accept(socket, key) } finally { held = false; handshakes.release() } ?: return
-            servers.add(channel)
+            val ticket = gate.begin(::secret) ?: return
+            channel = try { Channel.accept(socket, ticket.key) } finally { held = false; handshakes.release() } ?: return
+            if (!gate.admit(ticket, channel)) return   // ключ змінився під час рукостискання
             lastBattery?.let { channel.send(it) }
             // Далі чекаємо лише на пінги: від планшета нічого, крім життя, не приймаємо
             socket.soTimeout = 120_000
@@ -103,28 +128,29 @@ object PeerLink {
         } catch (_: Exception) {
         } finally {
             if (held) handshakes.release()
-            channel?.let { servers.remove(it); it.close() } ?: runCatching { socket.close() }
+            channel?.let { gate.remove(it); it.close() } ?: runCatching { socket.close() }
         }
     }
 
     // ---- Планшет: підключається ----
     private fun clientLoop(gen: Int) {
         while (running && gen == generation) {
-            val key = secret()
+            val ticket = gate.begin(::secret)
             val ips = prefs().getString("ips", "")!!.split(',').filter { it.isNotBlank() }
             var connected = false
-            if (key != null) for (ip in ips) {
+            if (ticket != null) for (ip in ips) {
                 try {
                     val socket = Socket()
                     socket.connect(InetSocketAddress(ip, PORT), 3000)
                     socket.soTimeout = 8000
-                    val channel = Channel.connect(socket, key)
+                    val channel = Channel.connect(socket, ticket.key)
                     if (channel == null) { socket.close(); continue }
+                    if (!gate.admit(ticket, channel)) break   // ключ змінився: далі пробуємо вже з новим
                     connected = true
                     socket.soTimeout = 100_000
                     try {
                         while (running && gen == generation) handle(channel.receive())
-                    } finally { channel.close() }
+                    } finally { gate.remove(channel); channel.close() }
                 } catch (_: Exception) {}
             }
             Thread.sleep(if (connected) 3_000 else 20_000)
@@ -151,6 +177,7 @@ object PeerLink {
         private val sessionKey = SecretKeySpec(key, "AES")
         private var sent = 0L
         private var received = 0L
+        val toTablet get() = sendDir == 1
 
         @Synchronized fun send(text: String) {
             val data = text.toByteArray()
