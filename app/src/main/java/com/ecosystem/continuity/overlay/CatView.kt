@@ -220,6 +220,7 @@ class CatView(context: Context) : View(context) {
     }
 
     // ===== ЖИТТЯ =====
+    private var dbgAt = 0L
     private val ticker = Runnable { tick() }
 
     private fun wake() {
@@ -236,6 +237,10 @@ class CatView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         live(now)
         invalidate()
+        if (now - dbgAt > 3000) {   // ТИМЧАСОВО: чому котик не засинає
+            dbgAt = now
+            android.util.Log.d("CatBusy", "mood=$mood props=${all.indices.filter { all[it].busy }} marks=${marks.size} blink=${now < blinkUntil} shut=${now < shutUntil} pet=${now < pettedUntil} aim=${abs(goalX - aimX) > 0.03 || abs(goalY - aimY) > 0.03} paused=$paused")
+        }
         val delay = if (busy(now)) 33L
         else (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L)
         handler.postDelayed(ticker, delay)
