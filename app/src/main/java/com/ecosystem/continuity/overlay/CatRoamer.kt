@@ -1,13 +1,11 @@
 package com.ecosystem.continuity.overlay
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -33,7 +31,7 @@ class CatRoamer(
 
     private var view: CatView? = null
     private var lp: WindowManager.LayoutParams? = null
-    private var anim: ValueAnimator? = null
+    private var step: Runnable? = null
     private var running = false
 
     private val next = Runnable { start() }
@@ -94,31 +92,28 @@ class CatRoamer(
         val p = lp ?: return
         val v = view ?: return
         val sx = p.x; val sy = p.y
-        android.util.Log.d("CatRoam", "walk $sx,$sy -> $tx,$ty enabled=${ValueAnimator.areAnimatorsEnabled()}")
+        android.util.Log.d("CatRoam", "walk $sx,$sy -> $tx,$ty")
         val steps = ((abs(tx - sx) / d) / 90).toInt().coerceIn(2, 8)
-        anim?.cancel()
-        anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1400
-            interpolator = DecelerateInterpolator(1.4f)
-            addUpdateListener {
-                val t = it.animatedValue as Float
+        step?.let { handler.removeCallbacks(it) }
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val r = object : Runnable {
+            override fun run() {
+                val raw = ((android.os.SystemClock.uptimeMillis() - t0) / 1400f).coerceAtMost(1f)
+                val t = 1f - Math.pow((1f - raw).toDouble(), 2.4).toFloat()
                 p.x = sx + ((tx - sx) * t).toInt()
                 p.y = sy + ((ty - sy) * t).toInt() - (abs(sin(t * PI * steps)) * dp(5) * (1f - t)).toInt()
                 runCatching { wm.updateViewLayout(v, p) }
+                if (raw < 1f) handler.postDelayed(this, 16) else { step = null; done() }
             }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                var cancelled = false
-                override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
-                override fun onAnimationEnd(a: android.animation.Animator) { android.util.Log.d("CatRoam", "end cancelled=$cancelled"); if (!cancelled) done() }
-            })
-            start()
         }
+        step = r
+        handler.post(r)
     }
 
     private fun finish() {
         android.util.Log.d("CatRoam", "finish")
         handler.removeCallbacks(back)
-        anim?.cancel(); anim = null
+        step?.let { handler.removeCallbacks(it) }; step = null
         view?.let { it.pause(); runCatching { wm.removeView(it) } }
         view = null; lp = null; running = false
         onAway(false)
