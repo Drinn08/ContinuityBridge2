@@ -48,12 +48,14 @@ class LauncherActivity : ComponentActivity() {
         registerReceiver(packageReceiver, filter)
         hub.start()
         packagesTick++
+        com.ecosystem.continuity.overlay.IslandGate.launcherFront = true
     }
 
     override fun onStop() {
         super.onStop()
         runCatching { unregisterReceiver(packageReceiver) }
         hub.stop()
+        com.ecosystem.continuity.overlay.IslandGate.launcherFront = false
     }
 
     override fun onDestroy() {

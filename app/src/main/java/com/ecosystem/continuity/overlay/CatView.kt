@@ -176,6 +176,8 @@ class CatView(context: Context) : View(context) {
         setMeasuredDimension((UNITS_W * unit).toInt(), (UNITS_H * unit).toInt())
     }
 
+    fun coatName() = coat.name
+
     fun become(name: String) {
         coat = coats.firstOrNull { it.name == name } ?: coats[0]
         invalidate()
