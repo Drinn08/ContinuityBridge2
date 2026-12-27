@@ -78,6 +78,7 @@ adb shell dumpsys window windows | grep -c "TYPE_APPLICATION_OVERLAY\|continuity
 # Робочий стіл CatPix: котик на картці ПК
 adb shell am start -n $app/.launcher.LauncherActivity; sleep 3
 for i in $(seq -w 1 8); do adb exec-out screencap -p > catpix/cat/desk-$i.png; sleep 2; done
+adb shell input keyevent BACK; adb shell input keycombination 113 9; sleep 2; shot d3-desk2
 adb logcat -d -s CatPixGesture:D | tail -40 > catpix/gesture.txt
 adb logcat -d -s AndroidRuntime:E | head -20 > catpix/crash.txt
 if [ -s catpix/crash.txt ]; then note "FAIL: збій застосунку"; fail=1; fi

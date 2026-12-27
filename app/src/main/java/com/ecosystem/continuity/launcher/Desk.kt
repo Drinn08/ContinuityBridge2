@@ -104,6 +104,15 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
     var startOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var recents by remember { mutableStateOf(loadRecents(context)) }
+    // Два робочі столи: довге утримання піктограми переносить її на інший стіл, Ctrl+1 і Ctrl+2 перемикають
+    val prefs = remember { context.getSharedPreferences("launcher", Context.MODE_PRIVATE) }
+    var desk by remember { mutableStateOf(prefs.getInt("desk_no", 0)) }
+    var onTwo by remember { mutableStateOf(prefs.getString("desk2", "")!!.split("\n").filter { it.isNotEmpty() }.toSet()) }
+    fun switchDesk(n: Int) { desk = n; prefs.edit().putInt("desk_no", n).apply() }
+    fun moveIcon(pkg: String) {
+        onTwo = if (pkg in onTwo) onTwo - pkg else onTwo + pkg
+        prefs.edit().putString("desk2", onTwo.joinToString("\n")).apply()
+    }
     val focus = remember { FocusRequester() }
     fun launch(app: AppEntry) {
         LauncherApps.launch(context, app)
@@ -116,6 +125,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
     val icons = remember(home.items.toList(), byPkg) {
         home.items.flatMap { if (it is AppItem) listOf(it.pkg) else (it as FolderItem).pkgs }.mapNotNull { byPkg[it] }.distinctBy { it.pkg }
     }
+    val shown = icons.filter { (it.pkg in onTwo) == (desk == 1) }
     val pinned = home.dock.mapNotNull { byPkg[it] }
     val running = recents.mapNotNull { byPkg[it] }.filter { it.pkg !in home.dock }.take(4)
 
@@ -123,7 +133,9 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         Modifier.fillMaxSize().focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
                 // Ctrl+Пробіл або клавіша Win (Meta) - Пуск; Esc - закрити
-                if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.Spacebar) { startOpen = !startOpen; true }
+                if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.One) { switchDesk(0); true }
+                else if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.Two) { switchDesk(1); true }
+                else if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.Spacebar) { startOpen = !startOpen; true }
                 else if (e.type == KeyEventType.KeyUp && (e.key == Key.MetaLeft || e.key == Key.MetaRight)) { startOpen = !startOpen; true }
                 else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && startOpen) { startOpen = false; true }
                 else false
@@ -135,12 +147,12 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 56.dp)) {
             val rows = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
             Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
-                icons.chunked(rows).forEach { col ->
+                shown.chunked(rows).forEach { col ->
                     Column {
                         col.forEach { app ->
                             DeskIcon(app, selected == app.pkg,
                                 onTap = { if (selected == app.pkg) launch(app) else selected = app.pkg },
-                                onOpen = { launch(app) })
+                                onOpen = { launch(app) }, onMove = { moveIcon(app.pkg) })
                         }
                     }
                 }
@@ -158,12 +170,12 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                 })
         }
 
-        Taskbar(startOpen, { startOpen = !startOpen }, pinned, running, ::launch, Modifier.align(Alignment.BottomCenter))
+        Taskbar(startOpen, { startOpen = !startOpen }, pinned, running, ::launch, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun DeskIcon(app: AppEntry, selected: Boolean, onTap: () -> Unit, onOpen: () -> Unit) {
+private fun DeskIcon(app: AppEntry, selected: Boolean, onTap: () -> Unit, onOpen: () -> Unit, onMove: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val ink = MaterialTheme.colorScheme.onSurface
@@ -171,7 +183,7 @@ private fun DeskIcon(app: AppEntry, selected: Boolean, onTap: () -> Unit, onOpen
         Modifier.width(88.dp).height(96.dp).padding(4.dp).clip(RoundedCornerShape(12.dp))
             .background(if (selected) ink.copy(alpha = 0.22f) else if (hovered) ink.copy(alpha = 0.12f) else Color.Transparent)
             .hoverable(src)
-            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onOpen() }) },
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onOpen() }, onLongPress = { onMove() }) },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(4.dp))
@@ -194,7 +206,7 @@ private fun TaskButton(active: Boolean, onClick: () -> Unit, content: @Composabl
 }
 
 @Composable
-private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEntry>, running: List<AppEntry>, onLaunch: (AppEntry) -> Unit, modifier: Modifier) {
+private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEntry>, running: List<AppEntry>, onLaunch: (AppEntry) -> Unit, desk: Int, onDesk: (Int) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var battery by remember { mutableStateOf(-1) }
@@ -234,6 +246,14 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
         }
         // Системна область: зв'язок, заряд планшета й телефона, годинник і дата
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (n in 0..1) Box(
+                    Modifier.height(28.dp).width(34.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (desk == n) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else ink.copy(alpha = 0.1f))
+                        .pointerInput(n) { detectTapGestures(onTap = { onDesk(n) }) },
+                    contentAlignment = Alignment.Center
+                ) { Text("${n + 1}", fontSize = 13.sp, color = if (desk == n) MaterialTheme.colorScheme.onPrimary else ink) }
+            }
             Text(if (pcReady) "ПК" else "ПК —", fontSize = 12.sp, color = if (pcReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             phone?.let { Text("Тел. ${it.second}%", fontSize = 12.sp) }
             if (battery >= 0) Text("Планшет $battery%", fontSize = 12.sp)
