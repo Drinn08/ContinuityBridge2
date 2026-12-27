@@ -470,7 +470,12 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             }
         }
 
-        if (desk) DeskScreen(apps, byPkg, home, onContext = { sheet = Sheet.HomeMenu })
+        // Клавіатуру під'єднали чи відкріпили: стіл плавно з'являється й зникає, без стрибка
+        androidx.compose.animation.AnimatedVisibility(
+            desk,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(320)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
+        ) { DeskScreen(apps, byPkg, home, onContext = { sheet = Sheet.HomeMenu }) }
 
         // Меню завжди готове, але за екраном: відкриття - лише рух шару, без важкого першого складання
         Box(Modifier.fillMaxSize().graphicsLayer {

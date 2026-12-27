@@ -11,6 +11,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -98,11 +100,15 @@ private fun Modifier.onRightClick(action: () -> Unit): Modifier = pointerInput(U
     }
 }
 
+private val arrowKeys = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
+
 @Composable
 internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home: HomeModel, onContext: () -> Unit) {
     val context = LocalContext.current
     var startOpen by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
+    var keyNav by remember { mutableStateOf(false) }   // фокус видно рамкою лише коли керують клавіатурою
+    var rowsPerCol by remember { mutableStateOf(1) }
     var recents by remember { mutableStateOf(loadRecents(context)) }
     // Два робочі столи: довге утримання піктограми переносить її на інший стіл, Ctrl+1 і Ctrl+2 перемикають
     val prefs = remember { context.getSharedPreferences("launcher", Context.MODE_PRIVATE) }
@@ -138,19 +144,34 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                 else if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.Spacebar) { startOpen = !startOpen; true }
                 else if (e.type == KeyEventType.KeyUp && (e.key == Key.MetaLeft || e.key == Key.MetaRight)) { startOpen = !startOpen; true }
                 else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && startOpen) { startOpen = false; true }
+                else if (e.type == KeyEventType.KeyDown && e.isAltPressed && e.key == Key.Tab) { recents.getOrNull(1)?.let { byPkg[it] }?.let(::launch); true }
+                else if (e.type == KeyEventType.KeyDown && !startOpen && e.key in arrowKeys) {
+                    keyNav = true
+                    val list = shown
+                    if (list.isNotEmpty()) {
+                        val i = list.indexOfFirst { it.pkg == selected }.coerceAtLeast(-1)
+                        val step = when (e.key) { Key.DirectionDown -> 1; Key.DirectionUp -> -1; Key.DirectionRight -> rowsPerCol; else -> -rowsPerCol }
+                        selected = list[(if (i < 0) 0 else (i + step).coerceIn(0, list.lastIndex)).coerceIn(0, list.lastIndex)].pkg
+                    }
+                    true
+                }
+                else if (e.type == KeyEventType.KeyDown && !startOpen && selected != null && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                    byPkg[selected]?.let(::launch); true
+                }
                 else false
             }
             .onRightClick { onContext() }
-            .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; startOpen = false }, onLongPress = { onContext() }) }
+            .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; keyNav = false; startOpen = false }, onLongPress = { onContext() }) }
     ) {
         // Піктограми стола: колонками зверху вниз, зліва направо
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 56.dp)) {
             val rows = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
+            rowsPerCol = rows
             Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
                 shown.chunked(rows).forEach { col ->
                     Column {
                         col.forEach { app ->
-                            DeskIcon(app, selected == app.pkg,
+                            DeskIcon(app, selected == app.pkg, keyNav,
                                 onTap = { if (selected == app.pkg) launch(app) else selected = app.pkg },
                                 onOpen = { launch(app) }, onMove = { moveIcon(app.pkg) })
                         }
@@ -175,13 +196,14 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
 }
 
 @Composable
-private fun DeskIcon(app: AppEntry, selected: Boolean, onTap: () -> Unit, onOpen: () -> Unit, onMove: () -> Unit) {
+private fun DeskIcon(app: AppEntry, selected: Boolean, ring: Boolean, onTap: () -> Unit, onOpen: () -> Unit, onMove: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val ink = MaterialTheme.colorScheme.onSurface
     Column(
         Modifier.width(88.dp).height(96.dp).padding(4.dp).clip(RoundedCornerShape(12.dp))
             .background(if (selected) ink.copy(alpha = 0.22f) else if (hovered) ink.copy(alpha = 0.12f) else Color.Transparent)
+            .then(if (selected && ring) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
             .hoverable(src)
             .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onOpen() }, onLongPress = { onMove() }) },
         horizontalAlignment = Alignment.CenterHorizontally
