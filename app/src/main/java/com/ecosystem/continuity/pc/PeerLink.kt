@@ -26,6 +26,8 @@ object PeerLink {
     @Volatile private var generation = 0
     /** Усі відкриті канали: на телефоні до планшетів, на планшеті до телефона. */
     private val gate = PeerGate<Channel> { it.close() }
+    /** Шлемо лише від телефона планшетам, у зворотний бік нічого. */
+    private val sender = PeerSender({ gate.channels().filter { it.toTablet } }, Channel::send, Channel::close)
     @Volatile private var lastBattery: String? = null
     @Volatile private var running = false
     @Volatile private var listener: ServerSocket? = null
@@ -71,21 +73,17 @@ object PeerLink {
         runCatching { listener?.close() }
     }
 
-    /** Шлемо лише від телефона планшетам, у зворотний бік нічого. */
-    private fun sendToTablets(text: String) =
-        gate.channels().filter { it.toTablet }.forEach { runCatching { it.send(text) } }
-
     /** Телефон повідомляє заряд усім підключеним планшетам. */
     fun sendBattery(percent: Int, charging: Boolean) {
         val text = "BAT|${Build.MODEL.replace('|', ' ')}|$percent|${if (charging) "C" else ""}"
         lastBattery = text
-        sendToTablets(text)
+        sender.send(text)
     }
 
     /** Телефон показує свої сповіщення на планшеті: лише назва й текст, коротко. */
     fun sendNotification(title: String, text: String) {
         val clean = { v: String -> v.replace('|', ' ').replace('\n', ' ').take(120) }
-        sendToTablets("NOT|${clean(title)}|${clean(text)}")
+        sender.send("NOT|${clean(title)}|${clean(text)}")
     }
 
     private fun secret(): ByteArray? =
