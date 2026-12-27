@@ -74,7 +74,7 @@ adb shell am force-stop $app; adb shell am start -n $app/.launcher.LauncherActiv
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
 mkdir -p catpix/cat
 for i in $(seq -w 1 24); do adb exec-out screencap -p > catpix/cat/app-$i.png; sleep 2; done
-adb shell dumpsys window windows | grep -i "continuity" > catpix/cat/windows.txt; adb logcat -d | grep -i "CatRoam" | tail -30 >> catpix/cat/windows.txt
+adb shell dumpsys window windows > catpix/cat/windows-full.txt; grep -i "continuity" catpix/cat/windows-full.txt > catpix/cat/windows.txt; adb shell dumpsys SurfaceFlinger --list | grep -i continuity >> catpix/cat/windows.txt; adb logcat -d -s AndroidRuntime:E System.err:W TabletOverlay:D | tail -30 >> catpix/cat/windows.txt
 # Робочий стіл CatPix: котик на картці ПК
 adb shell am start -n $app/.launcher.LauncherActivity; sleep 3
 for i in $(seq -w 1 8); do adb exec-out screencap -p > catpix/cat/desk-$i.png; sleep 2; done

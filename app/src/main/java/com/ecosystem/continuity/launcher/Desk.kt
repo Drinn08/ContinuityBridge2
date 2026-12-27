@@ -205,6 +205,8 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                     e.isCtrlPressed && e.key == Key.Two -> { switchDesk(1); true }
                     e.isCtrlPressed && e.key == Key.Spacebar -> { startOpen = !startOpen; true }
                     e.key == Key.Escape && startOpen -> { startOpen = false; true }
+                    // Alt+Tab: назад до попередньої програми, запущеної з CatPix (чужі вікна система не віддає)
+                    e.isAltPressed && e.key == Key.Tab -> { recents.getOrNull(1)?.let { byPkg[it] }?.let(::launch); true }
                     startOpen -> false
                     // Стрілки й Enter ходять по піктограмах, будь-яка літера чи цифра відкриває пошук
                     e.key == Key.DirectionDown -> { moveSel(1); true }
