@@ -168,10 +168,12 @@ jobs:
         run: |
           cd catpix
           echo "$GITHUB_REF_NAME $GITHUB_SHA" > commit.txt
-          git init -q -b ci-catpix
+          # Кадри гілок claude/* йдуть у ci-catpix-desk, щоб не затирати кадри котика
+          case "$GITHUB_REF_NAME" in claude/*) B=ci-catpix-desk;; *) B=ci-catpix;; esac
+          git init -q -b "$B"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "CatPix frames of $GITHUB_SHA"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" ci-catpix
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$B"
 
   # Кладе свіжі знімки в окрему гілку ci-screenshots: їх видно без входу в GitHub. На них лише вигадані дані.
   # Щоразу один коміт замість попереднього, тому історія не росте
