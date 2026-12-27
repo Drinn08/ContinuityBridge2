@@ -60,6 +60,7 @@ class CatRoamer(
     private fun fullscreen() = false
 
     private fun start() {
+        android.util.Log.d("CatRoam", "start running=$running can=${canRoam()} w=${home.measuredWidth}")
         if (running) return
         if (!canRoam() || fullscreen() || home.measuredWidth == 0) { schedule(); return }
         val cat = CatView(app).apply { become(home.coatName()) }
@@ -93,6 +94,7 @@ class CatRoamer(
         val p = lp ?: return
         val v = view ?: return
         val sx = p.x; val sy = p.y
+        android.util.Log.d("CatRoam", "walk $sx,$sy -> $tx,$ty enabled=${ValueAnimator.areAnimatorsEnabled()}")
         val steps = ((abs(tx - sx) / d) / 90).toInt().coerceIn(2, 8)
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -107,13 +109,14 @@ class CatRoamer(
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 var cancelled = false
                 override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
-                override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) done() }
+                override fun onAnimationEnd(a: android.animation.Animator) { android.util.Log.d("CatRoam", "end cancelled=$cancelled"); if (!cancelled) done() }
             })
             start()
         }
     }
 
     private fun finish() {
+        android.util.Log.d("CatRoam", "finish")
         handler.removeCallbacks(back)
         anim?.cancel(); anim = null
         view?.let { it.pause(); runCatching { wm.removeView(it) } }
