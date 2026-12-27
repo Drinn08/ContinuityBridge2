@@ -70,11 +70,11 @@ if grep -q 'Знайти програму' catpix/d2.xml; then note "PASS: Ctrl+
 
 # Котик на острівці й у програмі: дозвіл поверх програм, служба острівця, відкрита програма, кадри раз на 2 с
 adb shell appops set $app SYSTEM_ALERT_WINDOW allow
-adb shell am force-stop $app; adb shell am start -n $app/.MainActivity >/dev/null; sleep 8
+adb shell am force-stop $app; adb shell am start -n $app/.launcher.LauncherActivity >/dev/null; sleep 8
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
 mkdir -p catpix/cat
 for i in $(seq -w 1 24); do adb exec-out screencap -p > catpix/cat/app-$i.png; sleep 2; done
-adb shell dumpsys window windows | grep -c "TYPE_APPLICATION_OVERLAY\|continuity" > catpix/cat/windows.txt
+adb shell dumpsys window windows | grep -i "continuity" > catpix/cat/windows.txt; adb logcat -d | grep -i "CatRoam" | tail -30 >> catpix/cat/windows.txt
 # Робочий стіл CatPix: котик на картці ПК
 adb shell am start -n $app/.launcher.LauncherActivity; sleep 3
 for i in $(seq -w 1 8); do adb exec-out screencap -p > catpix/cat/desk-$i.png; sleep 2; done

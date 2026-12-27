@@ -27,6 +27,8 @@ class LauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hub = WidgetHub(this)
+        // Острівець із котиком живе у процесі програми: на планшеті, де CatPix головний екран, його запускаємо звідси
+        runCatching { com.ecosystem.continuity.overlay.TabletOverlay.sync(applicationContext) }
         LauncherJournal.watchFrames(this)
         setContent {
             ContinuityTheme(glass = false, forceDark = true, dynamic = true) {
