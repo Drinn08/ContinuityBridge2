@@ -14,7 +14,7 @@ import kotlin.math.sin
 
 /**
  * Котик, що сам виходить з острівця на екран, коли відкрита якась програма: шукає вільне місце
- * (кути й верхній край), сидить там і повертається. Це коротка сценка раз на хвилину-півтори,
+ * (кути й верхній край), сидить там і повертається. Це коротка сценка перша через 8–15 с після відкриття програми, далі кожні 20–40 с,
  * між сценками вікно прибране, нічого не малюється й не рухається. Котик не ловить дотики
  * (FLAG_NOT_TOUCHABLE), тож програма під ним працює як завжди. У повноекранному режимі (ігри, відео)
  * і поки на екрані CatPix (там живе котик на картці ПК) не виходить: кіт завжди лише один.
@@ -37,20 +37,22 @@ class CatRoamer(
     private var running = false
 
     private val next = Runnable { start() }
-    private val back = Runnable { walk(homeX(), homeY()) { finish() } }
+    private val back = Runnable { walk(homeX() - ((lp?.width ?: home.measuredWidth) - home.measuredWidth) / 2, homeY()) { finish() } }
 
     private fun screenW() = app.resources.displayMetrics.widthPixels
     private fun homeX() = (screenW() - home.measuredWidth) / 2
     private fun homeY() = dp(2)
 
     /** Планує наступну сценку через 40–90 секунд */
+    private var first = true
     fun schedule() {
         handler.removeCallbacks(next)
-        if (!running) handler.postDelayed(next, 40_000L + (Math.random() * 50_000).toLong())
+        if (!running) handler.postDelayed(next, if (first) 8_000L + (Math.random() * 7_000).toLong() else 20_000L + (Math.random() * 20_000).toLong())
     }
 
     /** Умови зламались (екран згас, відкрився CatPix, прийшло сповіщення): котик одразу вдома */
     fun cancel() {
+        first = true
         handler.removeCallbacks(next)
         if (running) finish()
     }
@@ -60,24 +62,23 @@ class CatRoamer(
         if (Build.VERSION.SDK_INT < 30) return false
         val ins = home.rootView.rootWindowInsets ?: return false
         val bars = ins.isVisible(WindowInsets.Type.statusBars())
-        android.util.Log.d("CatRoam", "statusBars visible=$bars")
         return !bars
     }
 
     private fun start() {
-        android.util.Log.d("CatRoam", "start running=$running can=${canRoam()} w=${home.measuredWidth}")
         if (running) return
         if (!canRoam() || fullscreen() || home.measuredWidth == 0) { schedule(); return }
-        val cat = CatView(app).apply { become(home.coatName()); rim = true }
-        val w = home.measuredWidth
-        val h = home.measuredHeight
+        val cat = CatView(app).apply { become(home.coatName()); rim = true; grow(1.7f); busyEvery = 2500L to 3000L }
+        val w = (home.measuredWidth * 1.7f).toInt()
+        val h = (home.measuredHeight * 1.7f).toInt()
         val p = WindowManager.LayoutParams(
             w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = homeX(); y = homeY() }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = homeX() - (w - home.measuredWidth) / 2; y = homeY() }
         try { wm.addView(cat, p) } catch (e: RuntimeException) { schedule(); return }
+        first = false
         view = cat; lp = p; running = true
         onAway(true)
         cat.resume()
@@ -86,7 +87,7 @@ class CatRoamer(
         val spots = listOf(
             dp(12) to dp(4), sw - w - dp(12) to dp(4),
             sw / 4 - w / 2 to dp(2), sw * 3 / 4 - w / 2 to dp(2),
-        ).filter { abs(it.first - homeX()) > w }
+        ).filter { abs(it.first - (homeX() - (w - home.measuredWidth) / 2)) > w }
         val spot = spots.random()
         walk(spot.first, spot.second) {
             view?.perk()
@@ -99,7 +100,6 @@ class CatRoamer(
         val p = lp ?: return
         val v = view ?: return
         val sx = p.x; val sy = p.y
-        android.util.Log.d("CatRoam", "walk $sx,$sy -> $tx,$ty")
         val steps = ((abs(tx - sx) / d) / 90).toInt().coerceIn(2, 8)
         step?.let { handler.removeCallbacks(it) }
         val t0 = android.os.SystemClock.uptimeMillis()
@@ -118,7 +118,6 @@ class CatRoamer(
     }
 
     private fun finish() {
-        android.util.Log.d("CatRoam", "finish")
         handler.removeCallbacks(back)
         step?.let { handler.removeCallbacks(it) }; step = null
         view?.let { it.pause(); runCatching { wm.removeView(it) } }

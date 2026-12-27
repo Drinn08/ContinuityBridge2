@@ -97,7 +97,13 @@ class CatView(context: Context) : View(context) {
     private class Mark(val sign: String, val color: Int, val t0: Long, val x: Float, val top: Float)
 
     private val handler = Handler(Looper.getMainLooper())
-    private val unit = resources.displayMetrics.density * 0.85f
+    private var unit = resources.displayMetrics.density * 0.85f
+
+    /** Збільшення котика (на екрані поверх програм він більший, щоб його було видно) */
+    fun grow(k: Float) { unit = resources.displayMetrics.density * 0.85f * k; requestLayout(); invalidate() }
+
+    /** Пауза між діями: на картці ПК і на екрані поверх програм котик заклопотаніший, ніж на острівці */
+    var busyEvery = 6000L to 9000L
     private var coat = coats[0]
     var mood = Mood.CALM
         set(v) {
@@ -278,7 +284,7 @@ class CatView(context: Context) : View(context) {
         if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + 2000 + Random.nextLong(4000) }
         if (petted || now < nextAct) return
         if (moves) act(now, if (now < alertUntil) 0 else Random.nextInt(1, 12))
-        nextAct = now + 6000 + Random.nextLong(9000)
+        nextAct = now + busyEvery.first + Random.nextLong(busyEvery.second)
     }
 
     private fun pose(now: Long) {
@@ -395,7 +401,7 @@ class CatView(context: Context) : View(context) {
     var rim = false
 
     private fun rimLine(c: Canvas, path: Path, width: Float) {
-        line.color = Color.WHITE; line.strokeWidth = width; line.alpha = 120
+        line.color = Color.WHITE; line.strokeWidth = width; line.alpha = 220
         c.drawPath(path, line)
     }
 
@@ -410,7 +416,7 @@ class CatView(context: Context) : View(context) {
 
     private fun oval(c: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int, stroke: Int? = null, alpha: Float = 1f) {
         box.set(x, y, x + w, y + h)
-        if (rim && alpha > 0.5f) { line.color = Color.WHITE; line.strokeWidth = 2.2f; line.alpha = 120; c.drawOval(box, line) }
+        if (rim && alpha > 0.5f) { line.color = Color.WHITE; line.strokeWidth = 2.2f; line.alpha = 220; c.drawOval(box, line) }
         fill.color = color; fill.alpha = (Color.alpha(color) * alpha).toInt()
         c.drawOval(box, fill)
         if (stroke != null) {

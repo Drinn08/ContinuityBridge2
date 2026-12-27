@@ -67,6 +67,17 @@ adb shell am force-stop $app; adb shell am start -n $app/.launcher.LauncherActiv
 if grep -q 'text="Пошук"' catpix/d1.xml; then note "PASS: режим стіл показує панель завдань"; else note "FAIL: панелі завдань немає"; fail=1; fi
 adb shell input keycombination 113 62; sleep 2; shot d2-start; dump d2
 if grep -q 'Знайти програму' catpix/d2.xml; then note "PASS: Ctrl+Пробіл відкрив Пуск"; else note "FAIL: Ctrl+Пробіл не відкрив Пуск"; fail=1; fi
+
+# Котик на острівці й у програмі: дозвіл поверх програм, служба острівця, відкрита програма, кадри раз на 2 с
+adb shell appops set $app SYSTEM_ALERT_WINDOW allow
+adb shell am force-stop $app; adb shell am start -n $app/.MainActivity >/dev/null; sleep 8
+adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 3
+mkdir -p catpix/cat
+for i in $(seq -w 1 24); do adb exec-out screencap -p > catpix/cat/app-$i.png; sleep 2; done
+adb shell dumpsys window windows | grep -c "TYPE_APPLICATION_OVERLAY\|continuity" > catpix/cat/windows.txt
+# Робочий стіл CatPix: котик на картці ПК
+adb shell am start -n $app/.launcher.LauncherActivity; sleep 3
+for i in $(seq -w 1 8); do adb exec-out screencap -p > catpix/cat/desk-$i.png; sleep 2; done
 adb logcat -d -s CatPixGesture:D | tail -40 > catpix/gesture.txt
 adb logcat -d -s AndroidRuntime:E | head -20 > catpix/crash.txt
 if [ -s catpix/crash.txt ]; then note "FAIL: збій застосунку"; fail=1; fi
