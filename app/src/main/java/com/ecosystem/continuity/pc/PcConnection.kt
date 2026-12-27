@@ -137,6 +137,9 @@ class PcConnection(
         pairingAnswer?.complete(accepted)
     }
 
+    /** Канал для потоку звуку, доки є зв'язок з ПК; null, якщо його немає. */
+    fun audioChannel(): PcChannel? = ready
+
     fun lockPc() = send { it.write(PcMessage(PcMessageType.LOCK)) }
 
     fun tabletInput() = send { it.write(PcMessage(PcMessageType.TABLET_INPUT)) }

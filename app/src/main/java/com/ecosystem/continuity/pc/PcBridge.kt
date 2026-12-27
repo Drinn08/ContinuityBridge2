@@ -146,6 +146,8 @@ object PcBridge {
         }
     }
 
+    internal fun audioChannel(): PcChannel? = connection?.audioChannel()
+
     fun lockPc() { connection?.lockPc() }
     fun tabletInput() { connection?.tabletInput() }
     fun setScale(percent: Int) { connection?.setScale(percent) }
