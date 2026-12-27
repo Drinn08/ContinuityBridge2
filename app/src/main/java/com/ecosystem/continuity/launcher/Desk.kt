@@ -4,12 +4,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.BatteryManager
+import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -38,7 +46,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -46,7 +58,9 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,8 +93,47 @@ internal fun rememberDeskMode(): Boolean {
     val context = LocalContext.current
     val cfg = LocalConfiguration.current
     LaunchedEffect(Unit) { DeskPrefs.load(context) }
-    val keyboard = cfg.keyboard != Configuration.KEYBOARD_NOKEYS && cfg.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+    val keyboardNow = cfg.keyboard != Configuration.KEYBOARD_NOKEYS && cfg.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+    // Чохол-клавіатура при під'єднанні "мигає": вмикаємо стіл через пів секунди, а повертаємо планшет через дві
+    var keyboard by remember { mutableStateOf(keyboardNow) }
+    LaunchedEffect(keyboardNow) { if (keyboard != keyboardNow) { delay(if (keyboardNow) 500 else 2000); keyboard = keyboardNow } }
     return when (DeskPrefs.mode) { "on" -> true; "off" -> false; else -> keyboard }
+}
+
+/** Плавний вхід у стіл і вихід із нього: шар з'являється з легким збільшенням, зникає навпаки. */
+@Composable
+internal fun DeskLayer(desk: Boolean, content: @Composable () -> Unit) {
+    val t = remember { Animatable(if (desk) 1f else 0f) }
+    LaunchedEffect(desk) { withContext(FullMotion) { t.animateTo(if (desk) 1f else 0f, Motion.layout) } }
+    if (desk || t.value > 0.01f) Box(Modifier.fillMaxSize().graphicsLayer {
+        alpha = t.value.coerceIn(0f, 1f); val k = 1.03f - 0.03f * t.value; scaleX = k; scaleY = k
+    }) { content() }
+}
+
+/** Закріплені на панелі завдань; поки користувач нічого не міняв - це док головного екрана. */
+private fun loadPins(c: Context): List<String>? =
+    c.getSharedPreferences("launcher", Context.MODE_PRIVATE).getString("desk_pins", null)?.split('\n')?.filter { it.isNotBlank() }
+
+private fun appIntent(action: String, pkg: String) = Intent(action, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+@Composable
+private fun Modifier.hoverBg(selected: Boolean = false): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val hovered by src.collectIsHoveredAsState()
+    val ink = MaterialTheme.colorScheme.onSurface
+    return this.hoverable(src).background(if (selected) ink.copy(alpha = 0.16f) else if (hovered) ink.copy(alpha = 0.09f) else Color.Transparent)
+}
+
+@Composable
+private fun AppMenu(open: Boolean, onDismiss: () -> Unit, app: AppEntry, pinned: Boolean, onOpen: () -> Unit, onPin: () -> Unit, onMove: (() -> Unit)?) {
+    val context = LocalContext.current
+    DropdownMenu(open, onDismiss) {
+        DropdownMenuItem({ Text("Відкрити") }, { onDismiss(); onOpen() })
+        onMove?.let { DropdownMenuItem({ Text("Перенести на інший стіл") }, { onDismiss(); it() }) }
+        DropdownMenuItem({ Text(if (pinned) "Відкріпити від панелі" else "Закріпити на панелі") }, { onDismiss(); onPin() })
+        DropdownMenuItem({ Text("Відомості про програму") }, { onDismiss(); runCatching { context.startActivity(appIntent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app.pkg)) } })
+        DropdownMenuItem({ Text("Видалити") }, { onDismiss(); runCatching { context.startActivity(appIntent(Intent.ACTION_DELETE, app.pkg)) } })
+    }
 }
 
 /** Недавні програми, запущені з CatPix (без жодних дозволів системи). */
@@ -102,16 +155,22 @@ private fun Modifier.onRightClick(action: () -> Unit): Modifier = pointerInput(U
 internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home: HomeModel, onContext: () -> Unit) {
     val context = LocalContext.current
     var startOpen by remember { mutableStateOf(false) }
+    var seed by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<String?>(null) }
     var recents by remember { mutableStateOf(loadRecents(context)) }
     // Два робочі столи: довге утримання піктограми переносить її на інший стіл, Ctrl+1 і Ctrl+2 перемикають
     val prefs = remember { context.getSharedPreferences("launcher", Context.MODE_PRIVATE) }
     var desk by remember { mutableStateOf(prefs.getInt("desk_no", 0)) }
     var onTwo by remember { mutableStateOf(prefs.getString("desk2", "")!!.split("\n").filter { it.isNotEmpty() }.toSet()) }
-    fun switchDesk(n: Int) { desk = n; prefs.edit().putInt("desk_no", n).apply() }
+    var pins by remember { mutableStateOf(loadPins(context) ?: home.dock.toList()) }
+    fun switchDesk(n: Int) { desk = n; selected = null; prefs.edit().putInt("desk_no", n).apply() }
     fun moveIcon(pkg: String) {
         onTwo = if (pkg in onTwo) onTwo - pkg else onTwo + pkg
         prefs.edit().putString("desk2", onTwo.joinToString("\n")).apply()
+    }
+    fun togglePin(pkg: String) {
+        pins = if (pkg in pins) pins - pkg else pins + pkg
+        prefs.edit().putString("desk_pins", pins.joinToString("\n")).apply()
     }
     val focus = remember { FocusRequester() }
     fun launch(app: AppEntry) {
@@ -120,39 +179,59 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         context.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().putString("recents", recents.joinToString("\n")).apply()
         startOpen = false
     }
-    LaunchedEffect(startOpen) { if (!startOpen) runCatching { focus.requestFocus() } }
+    LaunchedEffect(startOpen) { if (!startOpen) { seed = ""; runCatching { focus.requestFocus() } } }
 
     val icons = remember(home.items.toList(), byPkg) {
         home.items.flatMap { if (it is AppItem) listOf(it.pkg) else (it as FolderItem).pkgs }.mapNotNull { byPkg[it] }.distinctBy { it.pkg }
     }
     val shown = icons.filter { (it.pkg in onTwo) == (desk == 1) }
-    val pinned = home.dock.mapNotNull { byPkg[it] }
-    val running = recents.mapNotNull { byPkg[it] }.filter { it.pkg !in home.dock }.take(4)
+    val pinned = pins.mapNotNull { byPkg[it] }
+    val running = recents.mapNotNull { byPkg[it] }.filter { it.pkg !in pins }.take(4)
+    var rows by remember { mutableStateOf(5) }
+    fun moveSel(d: Int) {
+        if (shown.isEmpty()) return
+        val i = shown.indexOfFirst { it.pkg == selected }
+        selected = shown[if (i < 0) 0 else (i + d).coerceIn(0, shown.lastIndex)].pkg
+    }
 
     Box(
         Modifier.fillMaxSize().focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
-                // Ctrl+Пробіл або клавіша Win (Meta) - Пуск; Esc - закрити
-                if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.One) { switchDesk(0); true }
-                else if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.Two) { switchDesk(1); true }
-                else if (e.type == KeyEventType.KeyDown && e.isCtrlPressed && e.key == Key.Spacebar) { startOpen = !startOpen; true }
-                else if (e.type == KeyEventType.KeyUp && (e.key == Key.MetaLeft || e.key == Key.MetaRight)) { startOpen = !startOpen; true }
-                else if (e.type == KeyEventType.KeyDown && e.key == Key.Escape && startOpen) { startOpen = false; true }
-                else false
+                if (e.type == KeyEventType.KeyUp && (e.key == Key.MetaLeft || e.key == Key.MetaRight)) { startOpen = !startOpen; return@onPreviewKeyEvent true }
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when {
+                    // Ctrl+1 / Ctrl+2 - робочі столи, Ctrl+Пробіл або клавіша Win - Пуск, Esc - закрити
+                    e.isCtrlPressed && e.key == Key.One -> { switchDesk(0); true }
+                    e.isCtrlPressed && e.key == Key.Two -> { switchDesk(1); true }
+                    e.isCtrlPressed && e.key == Key.Spacebar -> { startOpen = !startOpen; true }
+                    e.key == Key.Escape && startOpen -> { startOpen = false; true }
+                    startOpen -> false
+                    // Стрілки й Enter ходять по піктограмах, будь-яка літера чи цифра відкриває пошук
+                    e.key == Key.DirectionDown -> { moveSel(1); true }
+                    e.key == Key.DirectionUp -> { moveSel(-1); true }
+                    e.key == Key.DirectionRight -> { moveSel(rows); true }
+                    e.key == Key.DirectionLeft -> { moveSel(-rows); true }
+                    (e.key == Key.Enter || e.key == Key.NumPadEnter) && selected != null -> { byPkg[selected]?.let(::launch); true }
+                    !e.isCtrlPressed && !e.isAltPressed && !e.isMetaPressed && Character.isLetterOrDigit(e.utf16CodePoint) -> {
+                        seed = String(Character.toChars(e.utf16CodePoint)); startOpen = true; true
+                    }
+                    else -> false
+                }
             }
             .onRightClick { onContext() }
             .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; startOpen = false }, onLongPress = { onContext() }) }
     ) {
         // Піктограми стола: колонками зверху вниз, зліва направо
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 56.dp)) {
-            val rows = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
+            val r = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
+            SideEffect { rows = r }
             Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
-                shown.chunked(rows).forEach { col ->
+                shown.chunked(r).forEach { col ->
                     Column {
                         col.forEach { app ->
-                            DeskIcon(app, selected == app.pkg,
+                            DeskIcon(app, selected == app.pkg, app.pkg in pins,
                                 onTap = { if (selected == app.pkg) launch(app) else selected = app.pkg },
-                                onOpen = { launch(app) }, onMove = { moveIcon(app.pkg) })
+                                onOpen = { launch(app) }, onMove = { moveIcon(app.pkg) }, onPin = { togglePin(app.pkg) })
                         }
                     }
                 }
@@ -163,50 +242,69 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         val start = remember { Animatable(0f) }
         LaunchedEffect(startOpen) { withContext(FullMotion) { start.animateTo(if (startOpen) 1f else 0f, if (startOpen) Motion.quickIn else Motion.quickOut) } }
         if (start.value > 0.01f) {
-            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, ::launch, { startOpen = false },
+            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, ::launch, { startOpen = false },
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer {
                     alpha = start.value.coerceIn(0f, 1f); translationY = (1f - start.value) * 40.dp.toPx()
                     val s = 0.96f + 0.04f * start.value; scaleX = s; scaleY = s
                 })
         }
 
-        Taskbar(startOpen, { startOpen = !startOpen }, pinned, running, ::launch, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
+        Taskbar(startOpen, { startOpen = !startOpen }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
-private fun DeskIcon(app: AppEntry, selected: Boolean, onTap: () -> Unit, onOpen: () -> Unit, onMove: () -> Unit) {
+private fun DeskIcon(app: AppEntry, selected: Boolean, pinned: Boolean, onTap: () -> Unit, onOpen: () -> Unit, onMove: () -> Unit, onPin: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier.width(88.dp).height(96.dp).padding(4.dp).clip(RoundedCornerShape(12.dp))
+                .hoverBg(selected)
+                .then(if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
+                .onRightClick { menu = true }
+                .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onOpen() }, onLongPress = { onMove() }) },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(4.dp))
+            Image(app.icon, null, Modifier.size(48.dp))
+            Text(app.label, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+        }
+        AppMenu(menu, { menu = false }, app, pinned, onOpen, onPin, onMove)
+    }
+}
+
+/** Кнопка панелі: наведення, видиме виділення клавіатурою (Tab, Enter, Пробіл), підказка, правий клік. */
+@Composable
+private fun TaskButton(active: Boolean, label: String, onClick: () -> Unit, onSecondary: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
+    val focused by src.collectIsFocusedAsState()
+    var tip by remember { mutableStateOf(false) }
+    LaunchedEffect(hovered) { if (hovered) { delay(500); tip = true } else tip = false }
     val ink = MaterialTheme.colorScheme.onSurface
-    Column(
-        Modifier.width(88.dp).height(96.dp).padding(4.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) ink.copy(alpha = 0.22f) else if (hovered) ink.copy(alpha = 0.12f) else Color.Transparent)
-            .hoverable(src)
-            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onOpen() }, onLongPress = { onMove() }) },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(4.dp))
-        Image(app.icon, null, Modifier.size(48.dp))
-        Text(app.label, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+    Box(Modifier.size(44.dp)) {
+        Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                .background(if (active) ink.copy(alpha = 0.2f) else if (hovered) ink.copy(alpha = 0.1f) else Color.Transparent)
+                .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
+                .hoverable(src).focusable(interactionSource = src)
+                .onKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyUp && (e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar)) { onClick(); true } else false
+                }
+                .let { m -> if (onSecondary != null) m.onRightClick(onSecondary) else m }
+                .pointerInput(Unit) { detectTapGestures(onTap = { onClick() }) },
+            contentAlignment = Alignment.Center, content = content
+        )
+        if (tip || focused) Box(
+            Modifier.align(Alignment.TopCenter).wrapContentSize(unbounded = true).offset(y = (-40).dp)
+                .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.inverseSurface)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) { Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.inverseOnSurface, maxLines = 1) }
     }
 }
 
 @Composable
-private fun TaskButton(active: Boolean, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    val hovered by src.collectIsHoveredAsState()
-    val ink = MaterialTheme.colorScheme.onSurface
-    Box(
-        Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (active) ink.copy(alpha = 0.2f) else if (hovered) ink.copy(alpha = 0.1f) else Color.Transparent)
-            .hoverable(src).pointerInput(Unit) { detectTapGestures(onTap = { onClick() }) },
-        contentAlignment = Alignment.Center, content = content
-    )
-}
-
-@Composable
-private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEntry>, running: List<AppEntry>, onLaunch: (AppEntry) -> Unit, desk: Int, onDesk: (Int) -> Unit, modifier: Modifier) {
+private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEntry>, running: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onPin: (String) -> Unit, desk: Int, onDesk: (Int) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var battery by remember { mutableStateOf(-1) }
@@ -223,7 +321,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
     val ink = MaterialTheme.colorScheme.onSurface
     Box(modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)).padding(horizontal = 12.dp)) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TaskButton(startOpen, onStart) {
+            TaskButton(startOpen, "Пуск", onStart) {
                 // Власний значок «Пуск»: дев'ять крапок
                 Canvas(Modifier.size(24.dp)) {
                     val r = size.minDimension / 12f
@@ -231,18 +329,13 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
                 }
             }
             Row(
-                Modifier.height(36.dp).width(170.dp).clip(RoundedCornerShape(18.dp)).background(ink.copy(alpha = 0.1f))
+                Modifier.height(36.dp).width(170.dp).clip(RoundedCornerShape(18.dp)).hoverBg().background(ink.copy(alpha = 0.1f))
                     .pointerInput(Unit) { detectTapGestures(onTap = { onStart() }) }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
-            ) { Text("Пошук", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            pinned.forEach { app -> TaskButton(false, { onLaunch(app) }) { Image(app.icon, app.label, Modifier.size(28.dp)) } }
+            ) { Text("Пошук", fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            pinned.forEach { app -> TaskIcon(app, false, onLaunch, onPin, pinned = true) }
             if (running.isNotEmpty()) Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
-            running.forEach { app ->
-                TaskButton(false, { onLaunch(app) }) {
-                    Image(app.icon, app.label, Modifier.size(28.dp))
-                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).size(width = 12.dp, height = 3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                }
-            }
+            running.forEach { app -> TaskIcon(app, true, onLaunch, onPin, pinned = false) }
         }
         // Системна область: зв'язок, заряд планшета й телефона, годинник і дата
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -266,12 +359,33 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
 }
 
 @Composable
-private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    var query by remember { mutableStateOf("") }
+private fun TaskIcon(app: AppEntry, running: Boolean, onLaunch: (AppEntry) -> Unit, onPin: (String) -> Unit, pinned: Boolean) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        TaskButton(false, app.label, { onLaunch(app) }, { menu = true }) {
+            Image(app.icon, app.label, Modifier.size(28.dp))
+            if (running) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp).size(width = 12.dp, height = 3.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+        }
+        AppMenu(menu, { menu = false }, app, pinned, { onLaunch(app) }, { onPin(app.pkg) }, null)
+    }
+}
+
+@Composable
+private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, seed: String, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    var tf by remember { mutableStateOf(TextFieldValue(seed, TextRange(seed.length))) }
+    val query = tf.text
     var sel by remember { mutableStateOf(0) }
-    val results = remember(query, apps) { if (query.isBlank()) emptyList() else apps.filter { it.label.contains(query, ignoreCase = true) } }
+    var showAll by remember { mutableStateOf(false) }
+    val sorted = remember(apps) { apps.sortedBy { it.label.lowercase() } }
+    val results = remember(query, apps) {
+        if (query.isBlank()) emptyList() else apps.filter { it.label.contains(query.trim(), ignoreCase = true) }.sortedBy { !it.label.startsWith(query.trim(), ignoreCase = true) }
+    }
+    val grid = query.isBlank() && !showAll
+    val list = when { query.isNotBlank() -> results; showAll -> sorted; else -> pinned.take(18) }
     val focus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(sel, grid) { if (!grid && sel in list.indices) runCatching { listState.animateScrollToItem(maxOf(0, sel - 3)) } }
     Column(
         modifier.width(560.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)).padding(20.dp)
@@ -279,14 +393,16 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
     ) {
         Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)).padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) {
             BasicTextField(
-                query, { query = it; sel = 0 }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                tf, { tf = it; sel = 0 }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(focus)
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) false
                         else when (e.key) {
                             Key.Escape -> { onClose(); true }
-                            Key.DirectionDown -> { sel = minOf(sel + 1, maxOf(0, results.size - 1)); true }
-                            Key.DirectionUp -> { sel = maxOf(sel - 1, 0); true }
-                            Key.Enter, Key.NumPadEnter -> { (if (query.isBlank()) pinned.firstOrNull() else results.getOrNull(sel))?.let(onLaunch); true }
+                            Key.DirectionDown -> { sel = minOf(sel + if (grid) 6 else 1, maxOf(0, list.size - 1)); true }
+                            Key.DirectionUp -> { sel = maxOf(sel - if (grid) 6 else 1, 0); true }
+                            Key.DirectionRight -> if (grid) { sel = minOf(sel + 1, maxOf(0, list.size - 1)); true } else false
+                            Key.DirectionLeft -> if (grid) { sel = maxOf(sel - 1, 0); true } else false
+                            Key.Enter, Key.NumPadEnter -> { list.getOrNull(sel)?.let(onLaunch); true }
                             else -> false
                         }
                     },
@@ -299,37 +415,40 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
             )
         }
         Spacer(Modifier.height(16.dp))
-        if (query.isNotBlank()) {
-            LazyColumn(Modifier.weight(1f, fill = false)) {
-                items(results.size) { i ->
-                    val app = results[i]
+        if (!grid) {
+            LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
+                items(list.size) { i ->
+                    val app = list[i]
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .background(if (i == sel) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.Transparent)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).hoverBg(i == sel)
                             .pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) { Image(app.icon, null, Modifier.size(32.dp)); Text(app.label, fontSize = 15.sp) }
                 }
             }
+            if (query.isBlank()) Text("‹ Закріплені", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).pointerInput(Unit) { detectTapGestures(onTap = { showAll = false; sel = 0 }) }.padding(6.dp))
         } else {
             Text("Закріплені", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            pinned.take(18).chunked(6).forEach { row ->
+            pinned.take(18).chunked(6).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth()) {
-                    row.forEach { app ->
+                    row.forEachIndexed { c, app ->
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(6.dp),
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).hoverBg(r * 6 + c == sel).pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) { Image(app.icon, null, Modifier.size(40.dp)); Text(app.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            Text("Усі програми ›", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).pointerInput(Unit) { detectTapGestures(onTap = { showAll = true; sel = 0 }) }.padding(6.dp))
             if (recents.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 Text("Недавні", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 recents.take(4).forEach { app ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(8.dp),
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).hoverBg().pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Image(app.icon, null, Modifier.size(28.dp)); Text(app.label, fontSize = 14.sp)
                     }
