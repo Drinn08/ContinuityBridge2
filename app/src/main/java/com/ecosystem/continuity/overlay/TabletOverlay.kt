@@ -131,7 +131,7 @@ class TabletOverlay private constructor(context: Context) {
     private fun touched() {
         if (island.cat.mood == CatView.Mood.SLEEP) island.cat.mood = CatView.Mood.CALM
         handler.removeCallbacks(fallAsleep)
-        handler.postDelayed(fallAsleep, 120_000)
+        handler.postDelayed(fallAsleep, 480_000)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -161,6 +161,7 @@ class TabletOverlay private constructor(context: Context) {
         })
         roamer = CatRoamer(app, wm, handler, island.cat, ::roamOk) { gone ->
             away = gone
+            if (gone) touched()
             island.cat.alpha = if (gone) 0f else 1f
             if (!gone) refreshCat()
         }
