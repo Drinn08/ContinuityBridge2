@@ -98,8 +98,19 @@ internal fun PcCard() {
         // Без зв'язку чи при економії заряду котик спить і нічого не малює
         var coat by remember { mutableStateOf(context.getSharedPreferences("pc", android.content.Context.MODE_PRIVATE).getString("pet", null) ?: "Рудик") }
         val saving = remember { context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode }
+        // Поки CatPix не на екрані, котик не малює
+        var catView by remember { mutableStateOf<CatView?>(null) }
+        val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        DisposableEffect(owner, catView) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) catView?.pause()
+                if (e == androidx.lifecycle.Lifecycle.Event.ON_START) catView?.resume()
+            }
+            owner.lifecycle.addObserver(obs)
+            onDispose { owner.lifecycle.removeObserver(obs) }
+        }
         AndroidView(
-            factory = { c -> CatView(c) },
+            factory = { c -> CatView(c).also { catView = it } },
             update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
             // Дотик до котика міняє шубку; те саме бачать острівець і годинник планшета
             modifier = Modifier.size(if (ready) 64.dp else 44.dp).clickable {

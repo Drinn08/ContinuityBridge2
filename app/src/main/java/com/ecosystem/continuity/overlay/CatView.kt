@@ -220,7 +220,6 @@ class CatView(context: Context) : View(context) {
     }
 
     // ===== ЖИТТЯ =====
-    private var dbgAt = 0L
     private val ticker = Runnable { tick() }
 
     private fun wake() {
@@ -229,7 +228,10 @@ class CatView(context: Context) : View(context) {
         handler.post(ticker)
     }
 
-    private fun busy(now: Long) = all.any { it.busy } || marks.isNotEmpty() || now < blinkUntil || now < shutUntil ||
+    // Значення, що закінчили рух, але не малюються (як лапа при вимкненій прозорості), самі не скидаються: скидаємо тут,
+    // інакше котик вічно «зайнятий» і малює 30 кадрів на секунду
+    private fun busy(now: Long): Boolean { all.forEach { it.get(now) }; return busyNow(now) }
+    private fun busyNow(now: Long) = all.any { it.busy } || marks.isNotEmpty() || now < blinkUntil || now < shutUntil ||
         now < pettedUntil || abs(goalX - aimX) > 0.03 || abs(goalY - aimY) > 0.03
 
     private fun tick() {
@@ -237,10 +239,6 @@ class CatView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         live(now)
         invalidate()
-        if (now - dbgAt > 3000) {   // ТИМЧАСОВО: чому котик не засинає
-            dbgAt = now
-            android.util.Log.d("CatBusy", "mood=$mood props=${all.indices.filter { all[it].busy }} marks=${marks.size} blink=${now < blinkUntil} shut=${now < shutUntil} pet=${now < pettedUntil} aim=${abs(goalX - aimX) > 0.03 || abs(goalY - aimY) > 0.03} paused=$paused")
-        }
         val delay = if (busy(now)) 33L
         else (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L)
         handler.postDelayed(ticker, delay)
