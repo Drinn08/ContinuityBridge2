@@ -277,7 +277,7 @@ class CatView(context: Context) : View(context) {
         }
         if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + 2000 + Random.nextLong(4000) }
         if (petted || now < nextAct) return
-        if (moves) act(now, if (now < alertUntil) 0 else Random.nextInt(1, 7))
+        if (moves) act(now, if (now < alertUntil) 0 else Random.nextInt(1, 12))
         nextAct = now + 6000 + Random.nextLong(9000)
     }
 
@@ -328,6 +328,39 @@ class CatView(context: Context) : View(context) {
                 sqX.play(now, 1.3, 1.0, 1.1, 1.1, 0.96, 1.0)
                 sqY.play(now, 1.3, 1.0, 0.86, 0.86, 1.07, 1.0)
                 swish(now, 1)
+            }
+            7 -> {                                   // ганяється за власним хвостом
+                turn.play(now, 2.2, 0.0, 14.0, -14.0, 14.0, -14.0, 0.0)
+                hopX.play(now, 2.2, 0.0, 1.6, -1.6, 1.6, -1.6, 0.0)
+                tilt.play(now, 2.2, 0.0, 9.0, -9.0, 9.0, -9.0, 0.0)
+                swish(now, 4)
+            }
+            8 -> {                                   // помічає метелика, дивиться вгору й стрибає
+                float(now, "\uD83E\uDD8B", Color.WHITE)
+                alertUntil = now + 2600
+                lookY.play(now, 2.4, 0.0, -1.6, -1.6, -1.6, 0.0, 0.0)
+                pupY.play(now, 2.4, 0.0, -2.0, -2.0, -2.0, 0.0, 0.0)
+                sqY.play(now, 2.4, 1.0, 1.0, 0.86, 0.86, 1.1, 1.0)
+                hopY.play(now, 2.4, 0.0, 0.0, 0.0, 0.0, -7.0, 0.0)
+            }
+            9 -> {                                   // грається клубком
+                float(now, "\uD83E\uDDF6", Color.WHITE)
+                hopX.play(now, 1.8, 0.0, -1.8, 1.8, -1.8, 1.8, 0.0)
+                tilt.play(now, 1.8, 0.0, -8.0, 8.0, -8.0, 8.0, 0.0)
+                swish(now, 2)
+            }
+            10 -> {                                  // штовхає лапою щось збоку
+                tilt.play(now, 1.5, 0.0, 10.0, 10.0, 0.0)
+                hopX.play(now, 1.5, 0.0, 2.2, 2.2, 0.0, 0.0)
+                earL.play(now, 1.5, 0.0, -10.0, -10.0, 0.0)
+                sqX.play(now, 1.5, 1.0, 1.08, 1.08, 1.0, 1.0)
+            }
+            11 -> {                                  // куняє клубочком і прокидається
+                shutUntil = now + 3200
+                sink.play(now, 3.4, 0.0, 7.0, 7.0, 7.0, 0.0)
+                sqY.play(now, 3.4, 1.0, 0.88, 0.88, 0.88, 1.0)
+                tailTo(now, 0.8, 46.0, 37.0, 39.0, 33.0)
+                float(now, "z", Color.argb(200, 200, 200, 210))
             }
         }
     }
