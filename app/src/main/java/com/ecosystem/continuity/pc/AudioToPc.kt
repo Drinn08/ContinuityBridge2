@@ -113,7 +113,7 @@ class AudioToPcService : Service() {
                         if (announced != null) { announced = null; AudioToPc.restoreVolume(this) }
                         continue
                     }
-                    if (announced == null) muteTablet()
+                    if (announced == null && running) muteTablet()
                     try {
                         if (channel !== announced) {
                             channel.write(PcMessage(PcMessageType.AUDIO_START, text = "pcm16;$rate;2"))
@@ -156,16 +156,18 @@ class AudioToPcService : Service() {
     private fun muteTablet() {
         val am = getSystemService(android.media.AudioManager::class.java)
         val prefs = getSharedPreferences("audio", Context.MODE_PRIVATE)
-        if (!prefs.contains("volume")) {
-            prefs.edit().putInt("volume", am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)).apply()
+        val current = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        // Нуль не запам'ятовуємо: це або вже заглушений звук, або залишок збою
+        if (!prefs.contains("volume") && current > 0) {
+            prefs.edit().putInt("volume", current).apply()
         }
         runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0) }
     }
 
     override fun onDestroy() {
         running = false
+        thread?.join(1000)
         AudioToPc.restoreVolume(this)
-        thread?.join(500)
         projection?.stop()
         AudioToPc.active.value = false
         super.onDestroy()
