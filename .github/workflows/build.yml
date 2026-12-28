@@ -235,6 +235,33 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs ContinuityBridge.apk
           gh release create "v$name" ContinuityBridge.apk update.json --title "Continuity Bridge $name" --notes "Версія $name ($code), коміт $GITHUB_SHA"
 
+  # Тестова збірка з гілки claude/*: pre-release, не стає «останньою», автооновлення її не бачить
+  testrelease:
+    needs: [build]
+    if: startsWith(github.ref, 'refs/heads/claude/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ContinuityBridge-APK
+
+      - name: Publish test pre-release
+        shell: bash
+        run: |
+          name=$(grep -oP 'versionName = "\K[0-9.]+' app/build.gradle.kts)
+          tag="test-$name"
+          if gh release view "$tag" > /dev/null 2>&1; then exit 0; fi
+          mv app-release.apk CatPix-test-$name.apk
+          gh release create "$tag" CatPix-test-$name.apk --prerelease --latest=false --title "Тест CatPix $name" --notes "Тестова збірка, не для автооновлення. Коміт $GITHUB_SHA"
+
   windows:
     runs-on: windows-latest
     steps:
