@@ -110,7 +110,9 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     val drawer by remember { derivedStateOf { drawerPos.value > 0.5f } }
     var screenH by remember { mutableStateOf(1f) }
     val decay = rememberSplineBasedDecay<Float>()
+    var drawerTarget by remember { mutableStateOf(0f) }
     fun glide(to: Float, velocity: Float, tap: Boolean) {
+        drawerTarget = to
         scope.launch {
             // Усе вікно: 0.9 після змаху, 1.0 після дотику; без анімацій системи - миттєво
             withContext(FullMotion) { drawerPos.animateTo(to, if (reduced) snap() else if (tap) Motion.sheet else Motion.fling, initialVelocity = velocity) }
@@ -277,7 +279,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
-            .then(if (Bench.noScrim) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f)))))
+            .then(if (Bench.noScrim || drawerPos.value > 0.01f) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f)))))
             .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
             .then(rootGesture)
             .statusBarsPadding().navigationBarsPadding()
@@ -500,7 +502,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             // Лише зсув: прозорість усього шару змушувала б малювати сотні значків через окремий буфер
             translationY = (1f - drawerPos.value) * size.height
             // Меню малюється в буфер один раз, під час руху рухається готова картинка: відеочіп планшета не перемальовує сотні значків щокадру
-            compositingStrategy = if (Bench.noBuffer) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            compositingStrategy = if (Bench.noBuffer || drawerTarget == 0f) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen
         }) {
             Drawer(
                 apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
