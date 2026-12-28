@@ -266,7 +266,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
             .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; startOpen = false; panel = "" }, onLongPress = { onContext() }) }
     ) {
         // Піктограми стола: колонками зверху вниз, зліва направо
-        val inDex = isDexConfig(LocalConfiguration.current)
+        val inDex = isDexConfig(LocalConfiguration.current) || hasSystemTaskbar()
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = if (inDex) 8.dp else 56.dp)) {
             val r = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
             SideEffect { rows = r }
@@ -382,7 +382,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
     val ink = MaterialTheme.colorScheme.onSurface
     // У DeX Samsung малює власну нижню панель зі значками програм: дублі закріплених і запущених не показуємо
     val dexCfg = LocalConfiguration.current
-    val dexBar = isDexConfig(dexCfg)
+    val dexBar = isDexConfig(dexCfg) || hasSystemTaskbar()
     Box(modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)).padding(horizontal = 12.dp)) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TaskButton(startOpen, "Пуск", onStart) {
@@ -586,3 +586,24 @@ private fun Pop(visible: Boolean, modifier: Modifier, content: @Composable () ->
 
 /** DeX / режим Desk на Samsung: власна нижня панель системи вже є. */
 internal fun isDexConfig(c: Configuration) = c.toString().contains("semDesktopModeEnabled=1") || (c.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK
+
+/** Системна нижня панель завдань (Samsung Desk, Android 12L+) займає 70+ dp знизу: жестова смужка має лише ~24 dp. Дивимось на сирі відступи вікна, а не на вже спожиті. */
+@Composable
+internal fun hasSystemTaskbar(): Boolean {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var px by remember { mutableStateOf(0) }
+    DisposableEffect(view) {
+        fun read() {
+            val w = androidx.core.view.ViewCompat.getRootWindowInsets(view) ?: return
+            px = maxOf(
+                w.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom,
+                w.getInsets(androidx.core.view.WindowInsetsCompat.Type.tappableElement()).bottom
+            )
+        }
+        val l = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> read() }
+        view.addOnLayoutChangeListener(l); read()
+        onDispose { view.removeOnLayoutChangeListener(l) }
+    }
+    return px >= with(density) { 56.dp.roundToPx() }
+}
