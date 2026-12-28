@@ -221,7 +221,7 @@ class PixelCat(
         x = islandX; up = islandUp; alpha = 0f
         val side = if (Random.nextBoolean()) 1 else -1
         val land = (islandX + side * (30f + Random.nextFloat() * 25f)).coerceIn(12f, worldW - 12f)
-        queue.add(hop(land, 0f, 1, 0, 9, 0.9f, 10f))
+        queue.add(hop(land, 0f, 1, 0, 9, 0.9f, 3f))
         when (kind) {
             0 -> groom()
             1 -> yarn()
@@ -341,19 +341,22 @@ class PixelCat(
         queue.add(moveTo(spotX))
         queue.add(play("sit_down"))
         var jumped = false
+        var e = 0f
         queue.add(Step({
-            set("sit"); bfOn = true; jumped = false
-            bfx = if (fromRight) worldW + 6f else -6f
+            set("sit"); bfOn = true; jumped = false; e = 0f
+            // Метелик з'являється неподалік і пролітає повз котика (а не через увесь екран)
+            bfx = (if (fromRight) x + 150f else x - 150f).coerceIn(-6f, worldW + 6f)
             bfUp = 30f
         }) { dt ->
-            animT += dt
+            animT += dt; e += dt
             val dir = if (fromRight) -1f else 1f
-            bfx += dir * 22f * dt
+            bfx += dir * 48f * dt
             bfUp = 28f + 6f * sin(time * 3.2f)
             if (abs(bfx - x) < 140f) { face = if (bfx >= x) 1 else -1; if (anim == "sit") set("look") }
             if (!jumped && abs(bfx - x) < 26f) { jumped = true; set("jump") }
             if (anim == "jump" && animT >= frames("jump")) set("sit")
-            (bfx < -8f || bfx > worldW + 8f) && jumped
+            // Пролетів повз і віддалився або надто довго: сценка завершується
+            (jumped && abs(bfx - x) > 130f) || e > 14f
         })
         queue.add(Step({ bfOn = false; set("sit") }) { true })
         queue.add(play("sit", 1.0f))
