@@ -116,7 +116,11 @@ internal fun PcCard() {
         }
         // Поки відкрито меню, папку чи діалог, котик на картці стоїть: вона не перемальовується разом з анімацією поверх
         // Читаємо стан через snapshotFlow: сама картка від цього не перескладається (раніше це давало важкий кадр на початку анімації)
-        LaunchedEffect(catView) { snapshotFlow { CatGate.paused }.collect { if (it) catView?.pause() else catView?.resume() } }
+        LaunchedEffect(catView) { snapshotFlow { CatGate.paused }.collect {
+            // На паузі котик лежить у апаратному шарі: його контури не растеризуються щокадру разом із головним
+            catView?.setLayerType(if (it) android.view.View.LAYER_TYPE_HARDWARE else android.view.View.LAYER_TYPE_NONE, null)
+            if (it) catView?.pause() else catView?.resume()
+        } }
         AndroidView(
             factory = { c -> CatView(c).also { it.autoSleepMs = 120_000L; catView = it } },
             update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
@@ -333,7 +337,7 @@ internal fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry
                 AppCell(app, onClick = { LauncherApps.launch(context, app); onClose() }, onLong = { onLong(app) })
             }
         }
-        Box(Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(56.dp).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = onClose), contentAlignment = Alignment.Center) {
             Text("Закрити", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

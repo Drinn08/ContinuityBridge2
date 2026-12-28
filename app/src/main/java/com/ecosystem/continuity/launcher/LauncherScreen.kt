@@ -193,7 +193,12 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
 
     val desk = rememberDeskMode()
     val busy by remember { derivedStateOf { drawerPos.value > 0.01f || sheet != null || LauncherSettings.show } }
-    LaunchedEffect(busy) { CatGate.paused = busy }
+    // Котик оживає лише через 0,4 с після закриття меню: його кадри не потрапляють у кінець анімації
+    var homeStill by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) { CatGate.paused = true; homeStill = true }
+        else { kotlinx.coroutines.delay(400); CatGate.paused = false; homeStill = false }
+    }
     // Вертикальний жест на всьому головному: вгору - меню програм, вниз - шторка сповіщень (екран тягнеться з опором)
     val pull = remember { Animatable(0f) }
     val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
@@ -269,7 +274,11 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         if (!desk) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Column(
             Modifier.fillMaxSize()
                 // Смик вниз по головному тягне екран услід за пальцем і відкриває шторку сповіщень
-                .graphicsLayer { translationY = pull.value }
+                // Поки меню чи папка рухаються, головний екран малюється в буфер один раз, а не щокадру
+                .graphicsLayer {
+                    translationY = pull.value
+                    compositingStrategy = if (homeStill) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+                }
                 .padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)
         ) {
             // Широкий екран: дашборд ліворуч, картки ПК і телефона праворуч; вузький: усе в колонку
