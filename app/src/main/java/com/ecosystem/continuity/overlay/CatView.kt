@@ -105,6 +105,39 @@ class CatView(context: Context) : View(context) {
     /** Пауза між діями: на картці ПК і на екрані поверх програм котик заклопотаніший, ніж на острівці */
     var busyEvery = 6000L to 9000L
     private var coat = coats[0]
+    /** Скільки тиші (без дотиків до екрана) потрібно, щоб котик позіхнув і заснув нерухомим кадром; 0 - ніколи */
+    var autoSleepMs = 0L
+    private var lastTouch = SystemClock.uptimeMillis()
+    private var dozing = false
+    private var dozeAt = 0L
+    private val asleep: Boolean get() = mood == Mood.SLEEP || dozing
+    private var hooked: android.view.Window? = null
+
+    /** Сповіщення чи дзвінок: котик прокидається */
+    fun rouse() = touched()
+
+    /** Будь-який дотик до вікна програми будить котика й збиває відлік тиші */
+    private fun touched() {
+        lastTouch = SystemClock.uptimeMillis()
+        dozeAt = 0L
+        if (dozing) { dozing = false; pose(lastTouch); wake() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (autoSleepMs <= 0L) return
+        var c = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val w = (c as? android.app.Activity)?.window ?: return
+        val orig = w.callback ?: return
+        hooked = w
+        w.callback = object : android.view.Window.Callback by orig {
+            override fun dispatchTouchEvent(e: android.view.MotionEvent?): Boolean { touched(); return orig.dispatchTouchEvent(e) }
+        }
+        hookedOrig = orig
+    }
+    private var hookedOrig: android.view.Window.Callback? = null
+
     var mood = Mood.CALM
         set(v) {
             if (v == field) return
@@ -196,6 +229,8 @@ class CatView(context: Context) : View(context) {
         if (!paused) return
         paused = false
         val now = SystemClock.uptimeMillis()
+        lastTouch = now; dozeAt = 0L
+        if (dozing) { dozing = false; pose(now) }
         if (nextBlink == 0L) { nextBlink = now + 2000; nextAct = now + 2500; nextGlance = now + 1500 }
         wake()
     }
@@ -207,7 +242,7 @@ class CatView(context: Context) : View(context) {
 
     /** Щось прийшло: вуха вгору й маленький стрибок */
     fun perk() {
-        if (mood == Mood.SLEEP || !moves) return
+        if (asleep || !moves) return
         val now = SystemClock.uptimeMillis()
         hopY.play(now, 0.5, 0.0, -6.0, 0.0, -1.5, 0.0)
         sqY.play(now, 0.5, 0.9, 1.06, 0.92, 1.0)
@@ -220,7 +255,7 @@ class CatView(context: Context) : View(context) {
 
     /** Іде чи біжить: нахил уздовж руху, вуха назад, тіло трохи витягується, хвіст махнув; вага йде з підскоками вікна */
     fun stride(dir: Int) {
-        if (mood == Mood.SLEEP || !moves) return
+        if (asleep || !moves) return
         val now = SystemClock.uptimeMillis()
         tilt.play(now, 1.4, 0.0, 6.0 * dir, 6.0 * dir, 0.0)
         turn.play(now, 1.4, 0.0, 10.0 * dir, 10.0 * dir, 0.0)
@@ -237,6 +272,7 @@ class CatView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         pettedUntil = now + 1800
         alertUntil = now + 3000
+        touched()
         if (mood == Mood.SLEEP) mood = Mood.CALM
         wake()
     }
@@ -263,11 +299,16 @@ class CatView(context: Context) : View(context) {
         invalidate()
         val delay = if (busy(now)) 45L
         else (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L)
+        if (dozing && !busy(now)) return      // заснув: нерухомий кадр, нічого не малюємо до дотику
         handler.postDelayed(ticker, delay)
     }
 
     private fun live(now: Long) {
-        if (mood == Mood.SLEEP) {                    // спить: зрідка пливе "z"
+        if (autoSleepMs > 0L && !dozing && mood != Mood.SLEEP && now - lastTouch > autoSleepMs) {
+            if (dozeAt == 0L) { dozeAt = now + 1800; if (moves) act(now, 5) }      // позіхає
+            else if (now > dozeAt) { dozing = true; dozeAt = 0L; pose(now) }       // і лягає
+        }
+        if (asleep) {                                // спить: зрідка пливе "z"
             if (now < nextAct) return
             nextAct = now + 7000
             if (moves) {
@@ -309,7 +350,7 @@ class CatView(context: Context) : View(context) {
 
     private fun pose(now: Long) {
         listOf(t2x, t2y, t3x, t3y, tilt, sink).forEach { it.stop() }
-        val asleep = mood == Mood.SLEEP
+        val asleep = this.asleep
         t2x.rest = 37.0; t2y.rest = 29.0; t3x.rest = 42.0; t3y.rest = 24.0
         tilt.rest = 0.0
         sink.ease(now, if (asleep) 9.0 else 0.0, if (asleep) 0.9 else 0.35)
@@ -413,7 +454,7 @@ class CatView(context: Context) : View(context) {
     // ===== МАЛЮНОК =====
     private fun eyes(now: Long) = when {
         now < pettedUntil -> 2
-        mood == Mood.SLEEP || now < blinkUntil || now < shutUntil -> 1
+        asleep || now < blinkUntil || now < shutUntil -> 1
         else -> 0
     }
 
@@ -542,6 +583,7 @@ class CatView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        hooked?.let { w -> hookedOrig?.let { w.callback = it } }; hooked = null; hookedOrig = null
         pause()
         super.onDetachedFromWindow()
     }
