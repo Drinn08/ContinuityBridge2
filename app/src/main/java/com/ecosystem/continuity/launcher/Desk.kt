@@ -266,7 +266,8 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
             .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; startOpen = false; panel = "" }, onLongPress = { onContext() }) }
     ) {
         // Піктограми стола: колонками зверху вниз, зліва направо
-        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 56.dp)) {
+        val inDex = isDexConfig(LocalConfiguration.current)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = if (inDex) 8.dp else 56.dp)) {
             val r = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
             SideEffect { rows = r }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
@@ -309,7 +310,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         Pop(panel == "quick", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 64.dp)) { QuickPanel(batteryLevel(context), { expandNotifications(context) }, { panel = "" }, Modifier) }
         if (help) ShortcutSheet(Modifier.align(Alignment.Center))
 
-        Taskbar(startOpen, { panel = ""; startOpen = !startOpen }, panel, { p -> if (p == "widgets") { startOpen = false; panel = ""; onPickWidget() } else openPanel(p) }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
+        if (!inDex) Taskbar(startOpen, { panel = ""; startOpen = !startOpen }, panel, { p -> if (p == "widgets") { startOpen = false; panel = ""; onPickWidget() } else openPanel(p) }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -381,7 +382,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
     val ink = MaterialTheme.colorScheme.onSurface
     // У DeX Samsung малює власну нижню панель зі значками програм: дублі закріплених і запущених не показуємо
     val dexCfg = LocalConfiguration.current
-    val dexBar = remember(dexCfg) { dexCfg.toString().contains("semDesktopModeEnabled=1") || (dexCfg.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK }
+    val dexBar = isDexConfig(dexCfg)
     Box(modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)).padding(horizontal = 12.dp)) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TaskButton(startOpen, "Пуск", onStart) {
@@ -582,3 +583,6 @@ private fun Pop(visible: Boolean, modifier: Modifier, content: @Composable () ->
         val k = 0.96f + 0.04f * t.value; scaleX = k; scaleY = k
     }) { content() }
 }
+
+/** DeX / режим Desk на Samsung: власна нижня панель системи вже є. */
+internal fun isDexConfig(c: Configuration) = c.toString().contains("semDesktopModeEnabled=1") || (c.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK
