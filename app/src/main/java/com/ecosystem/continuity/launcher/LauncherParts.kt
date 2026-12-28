@@ -121,7 +121,7 @@ internal fun PcCard() {
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (ready) "З'єднано" else "Не підключено · $status", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (!ready) PcButton("Повторити", Tint.Blue, true) { PcBridge.retry() } else {
@@ -146,7 +146,7 @@ internal fun PcButton(text: String, color: androidx.compose.ui.graphics.Color?, 
     // Кольором виділено лише головну дію, решта - просто світла напівпрозора заливка (без скла на склі)
     Box(
         Modifier.clip(RoundedCornerShape(50)).background(if (enabled && color != null) color else androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (!enabled) MaterialTheme.colorScheme.onSurfaceVariant else if (color != null) Tint.Ink else Color.White)
     }
@@ -308,7 +308,7 @@ internal fun Drawer(apps: List<AppEntry>, onClose: () -> Unit, onLong: (AppEntry
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) { if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) } }
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.985f))
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .statusBarsPadding().navigationBarsPadding().padding(horizontal = 32.dp, vertical = 20.dp)
     ) {
         // Смужка зверху: за неї меню можна потягнути вниз

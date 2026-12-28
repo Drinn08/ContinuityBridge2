@@ -518,7 +518,9 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                                 ) {
                                     iconPic?.let { Image(it, null, Modifier.size(36.dp)) }
                                     Text("${info.loadLabel(pm)}", Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${(info.minWidth / context.resources.displayMetrics.density).toInt()}×${(info.minHeight / context.resources.displayMetrics.density).toInt()}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val dens = context.resources.displayMetrics.density
+                                    val pw = (maxOf(info.minWidth, info.minResizeWidth) / dens).toInt(); val ph = (maxOf(info.minHeight, info.minResizeHeight) / dens).toInt()
+                                    if (pw > 0 && ph > 0) Text("$pw×$ph", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }

@@ -392,7 +392,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
                 Modifier.height(36.dp).width(if (LocalConfiguration.current.screenWidthDp >= 1000) 170.dp else 44.dp).clip(RoundedCornerShape(18.dp)).hoverBg().background(ink.copy(alpha = 0.1f))
                     .pointerInput(Unit) { detectTapGestures(onTap = { onStart() }) }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
-            ) { Text(if (LocalConfiguration.current.screenWidthDp >= 1000) "Пошук" else "🔍", fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ) { Text(if (LocalConfiguration.current.screenWidthDp >= 1000) "Пошук" else "⌕", fontSize = 15.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             TaskButton(panel == "files", "Файли (Win+E)", { onPanel("files") }) { FolderGlyph(ink) }
             TaskButton(panel == "widgets", "Додати віджет (Win+W)", { onPanel("widgets") }) { WidgetsGlyph(ink) }
             Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
@@ -412,14 +412,14 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
             }
             Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).hoverBg(panel == "quick").pointerInput(Unit) { detectTapGestures(onTap = { onPanel("quick") }) }.padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("📶  🔊", fontSize = 14.sp)
+            Text("Wi-Fi  ♪", fontSize = 12.sp)
             Text(if (pcReady) "ПК" else "ПК —", fontSize = 12.sp, color = if (pcReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             phone?.let { Text("Тел. ${it.second}%", fontSize = 12.sp) }
             if (battery >= 0) Text("Планшет $battery%", fontSize = 12.sp)
             }
             Column(Modifier.clip(RoundedCornerShape(10.dp)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { expandNotifications(context) }) }.padding(horizontal = 8.dp, vertical = 2.dp), horizontalAlignment = Alignment.End) {
-                Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)), fontSize = 13.sp, fontWeight = FontWeight.Medium, style = TextStyle(fontFeatureSettings = "tnum"))
-                Text(SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(now)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(SimpleDateFormat("HH:mm", UkLocale).format(Date(now)), fontSize = 13.sp, fontWeight = FontWeight.Medium, style = TextStyle(fontFeatureSettings = "tnum"))
+                Text(SimpleDateFormat("dd.MM.yyyy", UkLocale).format(Date(now)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -36,7 +36,7 @@ class LauncherActivity : ComponentActivity() {
             ContinuityTheme(glass = false, forceDark = th == "dark", forceLight = th == "light", dynamic = true) {
                 // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
                 androidx.compose.runtime.CompositionLocalProvider(
-                    androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground
+                    androidx.compose.material3.LocalContentColor provides (if (th == "light") androidx.compose.ui.graphics.Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onBackground)
                 ) { LauncherScreen(packagesTick, homePresses, hub) }
             }
         }

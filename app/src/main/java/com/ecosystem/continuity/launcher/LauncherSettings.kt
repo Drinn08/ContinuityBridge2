@@ -121,7 +121,7 @@ internal fun SettingsDialog(onClose: () -> Unit) {
     fun restart() { android.os.Process.killProcess(android.os.Process.myPid()) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.widthIn(max = 680.dp).fillMaxWidth(0.92f).heightIn(max = 760.dp).clip(RoundedCornerShape(28.dp))
+            Modifier.widthIn(max = 680.dp).fillMaxWidth(0.92f).heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 140).coerceAtLeast(320).dp).clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

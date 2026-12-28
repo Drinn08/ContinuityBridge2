@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,7 +117,8 @@ internal fun FilesPanel(onClose: () -> Unit, modifier: Modifier) {
             runCatching { dir.listFiles()?.filter { !it.name.startsWith(".") }?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() })) }.getOrNull().orEmpty()
         }
     }
-    PanelFrame("Файли", onClose, modifier.width(820.dp).height(540.dp)) {
+    val maxH = (LocalConfiguration.current.screenHeightDp - 150).coerceIn(300, 540)
+    PanelFrame("Файли", onClose, modifier.width(820.dp).height(maxH.dp)) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(190.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 places.forEach { p ->
@@ -125,14 +127,14 @@ internal fun FilesPanel(onClose: () -> Unit, modifier: Modifier) {
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
                             .clickable { pc = false; dir = p.dir }.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) { Text(p.glyph, fontSize = 16.sp); Text(p.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) { FolderGlyph(MaterialTheme.colorScheme.primary, Modifier.size(20.dp)); Text(p.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (pc) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable { pc = true }.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) { Text("🖥️", fontSize = 16.sp); Text("Файли ПК", fontSize = 14.sp) }
+                ) { Text("ПК", Modifier.width(20.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Text("Файли ПК", fontSize = 14.sp) }
             }
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))) {
@@ -161,9 +163,10 @@ internal fun FilesPanel(onClose: () -> Unit, modifier: Modifier) {
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).hoverBg().clickable { if (f.isDirectory) dir = f else openFile(context, f) }.padding(horizontal = 10.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(if (f.isDirectory) "📁" else when (f.extension.lowercase()) {
-                                    "jpg", "jpeg", "png", "webp", "gif", "heic" -> "🖼️"; "mp4", "mkv", "webm", "mov" -> "🎬"; "mp3", "m4a", "flac", "ogg", "wav" -> "🎵"
-                                    "pdf" -> "📕"; "apk" -> "📦"; "zip", "rar", "7z" -> "🗜️"; else -> "📄" }, fontSize = 20.sp)
+                                if (f.isDirectory) FolderGlyph(MaterialTheme.colorScheme.primary, Modifier.size(24.dp))
+                                else Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                    Text(f.extension.take(3).uppercase().ifEmpty { "·" }, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
                                 Text(f.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(if (f.isDirectory) "" else sizeText(f.length()), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(DateFormat.getDateInstance(DateFormat.SHORT).format(Date(f.lastModified())), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -251,6 +254,9 @@ internal fun DeskWidget(hub: WidgetHub, id: Int, box: List<Float>, onChange: (Li
     val density = context.resources.displayMetrics.density
     val cur by rememberUpdatedState(box)
     val (x, y, w, h) = box
+    // Розмір віджету система отримує лише коли рух стих: інакше він перемальовується на кожен кадр
+    var applied by remember { mutableStateOf(w to h) }
+    LaunchedEffect(w, h) { kotlinx.coroutines.delay(250); applied = w to h }
     Box(
         Modifier.offset { androidx.compose.ui.unit.IntOffset((x * density).toInt(), (y * density).toInt()) }
             .size(w.dp, h.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.35f))
@@ -258,7 +264,7 @@ internal fun DeskWidget(hub: WidgetHub, id: Int, box: List<Float>, onChange: (Li
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { c -> runCatching { hub.host.createView(c, id, info) }.getOrElse { android.view.View(c) } },
             update = { v ->
-                (v as? android.appwidget.AppWidgetHostView)?.updateAppWidgetSize(android.os.Bundle(), w.toInt(), h.toInt(), w.toInt(), h.toInt())
+                (v as? android.appwidget.AppWidgetHostView)?.updateAppWidgetSize(android.os.Bundle(), applied.first.toInt(), applied.second.toInt(), applied.first.toInt(), applied.second.toInt())
             },
             modifier = Modifier.fillMaxSize()
         )

@@ -69,8 +69,8 @@ internal fun Dashboard() {
         if (granted && CardPrefs.on("calendar")) events = withContext(Dispatchers.IO) { loadEvents(context, now) }
     }
 
-    val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
-    val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(now)) }
+    val time = remember(now) { SimpleDateFormat("HH:mm", UkLocale).format(Date(now)) }
+    val date = remember(now) { SimpleDateFormat("EEEE, d MMMM", UkLocale).format(Date(now)) }
     Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
         if (CardPrefs.on("clock")) Text(time, fontSize = 72.sp, // тінь, щоб читалось на світлих шпалерах
              fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum", shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color(0x99000000), blurRadius = 12f)), maxLines = 1)
@@ -110,18 +110,18 @@ internal fun Dashboard() {
 }
 
 private fun whenText(e: CalEvent, now: Long): String {
-    val t = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val t = SimpleDateFormat("HH:mm", UkLocale)
     val range = if (e.begin <= now && e.end > now) "зараз, до ${t.format(Date(e.end))}" else dayTime(e.begin, now)
     return if (e.place.isBlank()) range else "$range · ${e.place}"
 }
 
 private fun dayTime(ms: Long, now: Long): String {
-    val day = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+    val day = SimpleDateFormat("yyyyMMdd", UkLocale)
+    val time = SimpleDateFormat("HH:mm", UkLocale).format(Date(ms))
     return when {
         day.format(Date(ms)) == day.format(Date(now)) -> time
         day.format(Date(ms)) == day.format(Date(now + 86_400_000)) -> "завтра $time"
-        else -> SimpleDateFormat("EE d.MM", Locale.getDefault()).format(Date(ms)) + " $time"
+        else -> SimpleDateFormat("EE d.MM", UkLocale).format(Date(ms)) + " $time"
     }
 }
 
@@ -303,3 +303,6 @@ internal fun PinnedRow() {
         }
     }
 }
+
+/** Дати лаунчера завжди українською, як і весь текст, хоч би яка мова в системі. */
+internal val UkLocale: Locale = Locale("uk", "UA")
