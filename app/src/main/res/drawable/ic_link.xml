@@ -1,0 +1,7 @@
+<!-- Телефон і екран поруч: плитка «Підключити» -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M2,4 H18 V7 H16 V6 H4 V14 H13 V16 H2 Z M6,18 H13 V20 H6 Z M15,9 H22 V20 H15 Z M17,11 H20 V17 H17 Z" />
+</vector>

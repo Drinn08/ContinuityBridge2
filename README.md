@@ -1,47 +1,128 @@
-# ContinuityBridge2
+# Continuity Bridge
 
-Link two Android devices into one small "ecosystem": notifications from one device show up on the other, and the clipboard follows you between them. No cloud, no account: devices talk directly over Google's Nearby Connections API.
+🇺🇦 Українська · [🇬🇧 English](README.en.md)
 
-> **Status:** work in progress (stage 2: notification interception). Personal hobby project.
+Власна «екосистема» для Android і Windows у стилі Apple Continuity: сповіщення, дзвінки, буфер обміну й файли між телефоном, планшетом і комп'ютером. Без акаунта на чужому сервері: пристрої з'єднуються напряму (Wi-Fi) або через власного легкого посередника на Cloudflare, який лише передає зашифровані байти.
 
-## What it does
+> Особистий хобі-проєкт. Працює в автора на Pixel, планшеті Samsung і Windows 11. Використовуйте на свій розсуд.
 
-- **Device discovery and pairing** via Nearby Connections (Bluetooth / Wi-Fi), kept alive by a foreground service.
-- **Notification mirroring**: a notification listener captures notifications and sends them to the paired device, where they are re-posted.
-- **Clipboard sync**: copied text on one device lands in the clipboard of the other.
-- Everything travels as small JSON packets (`EcosystemPacket`: type, sender device, title, body, timestamp).
+| Телефон | Телефон (темна тема) |
+| --- | --- |
+| ![Головна](docs/screenshots/phone-home.png) | ![Темна тема](docs/screenshots/phone-home-dark.png) |
 
-## Tech
+| Планшет: домашній екран | Планшет: режим столу |
+| --- | --- |
+| ![Планшет](docs/screenshots/tablet-home.png) | ![Режим столу](docs/screenshots/tablet-desk.png) |
 
-Kotlin, Jetpack Compose, kotlinx.serialization, Google Play Services Nearby. Min SDK 29 (Android 10), target SDK 34.
+Знімки зроблено на емуляторі, без особистих даних.
 
-## Project layout
+## Можливості
 
-```
-app/src/main/java/com/ecosystem/continuity/
-├── MainActivity.kt                      # setup UI (Compose)
-├── core/
-│   ├── ConnectionForegroundService.kt   # discovery, connection, packet handling
-│   └── EcosystemPacket.kt               # wire format
-└── services/
-    └── EcosystemNotificationService.kt  # captures notifications to mirror
-```
+### Телефон і комп'ютер
 
-## Build
+- файли в обидва боки: на комп'ютері й телефоні вони з'являються в `Завантаження/Continuity Bridge`;
+- доступ до файлів: комп'ютер бачить сховище телефону (після дозволу «Доступ до всіх файлів»), телефон — вибрані папки комп'ютера;
+- спільна папка на Google Диску для файлів, потрібних без зв'язку;
+- буфер обміну в обидва боки кнопкою;
+- блокування комп'ютера з телефону;
+- сповіщення телефону на комп'ютері;
+- вікно вхідного дзвінка на комп'ютері: відповісти, відхилити, вимкнути звук. Сама розмова йде через телефон;
+- автозапуск разом із Windows, вимикається у вікні програми.
 
-Every push to `main` builds a debug APK in GitHub Actions: open the **Actions** tab, pick the latest run, download the `ContinuityBridge-APK` artifact.
+Як з'єднати:
 
-Locally (JDK 17 + Gradle 8.7):
+1. Запустіть програму на комп'ютері (острівець або `ContinuityBridge.exe`). Коли Windows запитає про доступ до мережі, дозвольте його.
+2. На телефоні натисніть «Знайти комп'ютер», а на комп'ютері підтвердьте, що хочете його додати. Адресу вводити не треба.
+3. Звірте код і підтвердьте його на обох.
 
-```bash
-gradle assembleDebug
-# app/build/outputs/apk/debug/app-debug.apk
-```
+Удома пристрої мають бути в одній мережі Wi-Fi. Поза домом зв'язок іде через власного посередника на Cloudflare: він лише передає зашифровані байти. Досить один раз увійти через Google на комп'ютері й телефоні та з'єднатися вдома.
 
-## Permissions
+Далі досить однієї кнопки «Підключити»: у застосунку, у сповіщенні або плиткою в шторці. Телефон водночас пробує домашні адреси, пошук у мережі, посередника й Tailscale, якщо він установлений. Після перезавантаження телефону й оновлення застосунку зв'язок повертається сам. Сповіщення, які прийшли під час короткого обриву, доходять після з'єднання.
 
-Bluetooth, nearby Wi-Fi devices and location (required by Android for device discovery), notifications, foreground service, and the notification-listener access that you grant manually in system settings.
+З'єднання зашифроване (TLS), телефон перевіряє сертифікат комп'ютера, а комп'ютер — секретний токен телефону. Порт: TCP 47821, для пошуку в домашній мережі — UDP 47821.
 
-## License
+### Два Android-пристрої
 
-[MIT](LICENSE)
+З'єднуються напряму через Bluetooth і Wi-Fi (Google Nearby Connections).
+
+- копії сповіщень з одного пристрою на іншому;
+- надсилання буфера обміну кнопкою;
+- підтвердження нового пристрою кодом, далі автоматичне з'єднання за збереженим ключем;
+- робота у фоні та відновлення втраченого зв'язку.
+
+Потрібен Android 10 або новіший із сервісами Google Play на обох пристроях.
+
+Як з'єднати (Налаштування → «Інший телефон або планшет»):
+
+1. Установіть однакову версію на обидва пристрої, увімкніть Bluetooth, Wi-Fi і геолокацію.
+2. Натисніть «1. Дозволи та запуск мосту» на обох.
+3. Звірте код і підтвердьте його на обох.
+4. Кнопками 2 і 3 вимкніть обмеження батареї та надайте доступ до сповіщень.
+
+«Додати пристрій» на дві хвилини дозволяє з'єднатися з новим пристроєм, «Забути пристрої» видаляє збережені ключі.
+
+### Планшет (у розробці)
+
+Острівець зі сповіщеннями, годинник у режимі очікування, режим столу з клавіатурою й мишею та власний домашній екран CatPix. Це живе в окремих гілках (`feature/launcher` та інших) і ще не потрапило до стабільних випусків.
+
+## Установлення
+
+1. Завантажте `ContinuityBridge.apk` з [Releases](https://github.com/Drinn08/ContinuityBridge2/releases/latest) і встановіть на Android 10 або новіший (потрібен дозвіл на встановлення з невідомих джерел).
+2. Для комп'ютера потрібна програма-острівець MyIsland (окремий проєкт; станом на зараз не опублікований) або застарілий `ContinuityBridge.exe` зі збірки `windows/`.
+3. Далі див. «Як з'єднати» вище. Далі застосунок оновлюється сам.
+
+## Приватність
+
+- Жодних акаунтів Continuity, реклами чи аналітики.
+- Сповіщення, буфер і файли йдуть лише між вашими пристроями, зашифровано (TLS). Посередник поза домом бачить тільки зашифровані байти.
+- Журнал збоїв лишається на пристрої: без текстів сповіщень, адрес і назв файлів.
+- Вхід через Google потрібен лише для спільної папки на Диску й автопошуку пристроїв.
+- Знайшли вразливість? Напишіть через [Issues](https://github.com/Drinn08/ContinuityBridge2/issues) без подробностей експлойта або на приватну адресу власника профілю.
+
+## Ліцензія
+
+[MIT](LICENSE).
+
+## Збірка
+
+GitHub Actions збирає APK і програму для Windows після кожного push у `main` чи `feature/…` або вручну: **Actions → Build Continuity APK → Run workflow**. Готові файли лежать у розділі **Artifacts**.
+
+Програму для Windows можна зібрати й локально, без додаткових інструментів: `powershell -ExecutionPolicy Bypass -File windows\build.ps1`.
+
+Застосунок сам перевіряє [випуски](https://github.com/Drinn08/ContinuityBridge2/releases) раз на шість годин і пропонує оновитися. Щоб випустити версію, збільште `versionCode` і `versionName` у `app/build.gradle.kts` та зробіть push у `main`. Публікується лише збірка, підписана постійним ключем.
+
+Щоб нові версії APK встановлювалися поверх старих, у секретах репозиторію мають бути `SIGNING_KEYSTORE_BASE64` (файл ключа PKCS12 у Base64, псевдонім `continuity`) і `SIGNING_PASSWORD`. Без них APK підписується тимчасовим ключем.
+
+## Структура коду
+
+Застосунок у `app/src/main/java/com/ecosystem/continuity`:
+
+| Файл | Що робить |
+| --- | --- |
+| `MainActivity.kt` | точка входу |
+| `ui/MainScreen.kt` | перехід між екранами |
+| `ui/HomeScreen.kt`, `ui/SettingsScreen.kt` | головна й налаштування |
+| `ui/Components.kt` | тема Material You та спільні деталі |
+| `ui/PhoneScreen.kt` | зв'язок з іншим телефоном |
+| `update/` | оновлення застосунку |
+| `CrashLog.kt` | журнал збоїв: іде лише на свій комп'ютер, без текстів сповіщень, адрес і назв файлів |
+| `ui/SystemActions.kt` | дозволи, налаштування системи, буфер обміну |
+| `pc/PcConnection.kt` | з'єднання з комп'ютером, файли, буфер |
+| `pc/PcDiscovery.kt`, `pc/Tailscale.kt` | пошук комп'ютера вдома і зв'язок поза домом |
+| `pc/Relay.kt` | зв'язок поза домом через посередника |
+| `pc/PcTileService.kt` | плитка в шторці |
+| `pc/PhoneStorage.kt` | файли телефону для комп'ютера |
+| `pc/PcFiles.kt`, `ui/PcFilesScreen.kt` | файли з комп'ютера, екран «Файли ПК» |
+| `pc/CallMonitor.kt` | вхідні дзвінки |
+| `pc/PcProtocol.kt`, `pc/PcTransport.kt` | формат повідомлень і шифрування |
+| `core/Bridge.kt` | спільний стан і команди для екрана та служб |
+| `core/BridgeConnection.kt` | пошук, з'єднання, перевірка пристрою |
+| `core/ConnectionForegroundService.kt` | робота у фоні, обробка отриманих пакетів |
+| `core/BridgeNotifications.kt` | сповіщення застосунку |
+| `core/EcosystemPacket.kt` | формат і типи пакетів |
+| `core/TrustStore.kt`, `core/PairingCrypto.kt` | довірені пристрої та ключі |
+| `services/EcosystemNotificationService.kt` | перехоплення сповіщень |
+
+Щоб додати новий тип даних: додайте його в `PacketType`, надсилайте через `Bridge.send` і обробіть у `ConnectionForegroundService.handlePacket`.
+
+Основна програма для Windows тепер острівець MyIsland (окремий проєкт). У `windows/app` лишилася попередня окрема програма без доступу до файлів: `MainForm.cs` — вікно, `CallForm.cs` — дзвінок, `Autostart.cs` — автозапуск, `PcServer.cs` і `PhoneSession.cs` — з'єднання, `Discovery.cs` — відповідь на пошук, `Wire.cs` — формат повідомлень, `DeviceStore.cs` — довірені телефони. Формат у `Wire.cs` і `PcProtocol.kt` має збігатися.

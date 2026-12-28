@@ -1,26 +1,9 @@
-# Gradle
 .gradle/
 build/
-!gradle/wrapper/gradle-wrapper.jar
-
-# Android Studio / IntelliJ
+local.properties
 .idea/
 *.iml
-local.properties
-captures/
-.externalNativeBuild/
-.cxx/
-
-# Signing and secrets
+.kotlin/
+*.apk
 *.jks
 *.keystore
-keystore.properties
-google-services.json
-
-# OS
-.DS_Store
-Thumbs.db
-
-# APK / bundles built locally
-*.apk
-*.aab
