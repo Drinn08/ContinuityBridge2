@@ -120,7 +120,7 @@ internal fun PcCard() {
             }
         )
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).widthIn(min = 96.dp)) {
             Text(if (ready) (name ?: "Комп'ютер") else "Комп'ютер", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (ready) "З'єднано" else "Не підключено · $status", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

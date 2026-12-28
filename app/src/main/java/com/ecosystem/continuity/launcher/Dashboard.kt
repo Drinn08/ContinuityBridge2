@@ -74,7 +74,7 @@ internal fun Dashboard() {
     Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = 8.dp)) {
         if (CardPrefs.on("clock")) Text(time, fontSize = 72.sp, // тінь, щоб читалось на світлих шпалерах
              fontWeight = FontWeight.Light, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum", shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color(0x99000000), blurRadius = 12f)), maxLines = 1)
-        if (CardPrefs.on("clock")) Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
+        if (CardPrefs.on("clock")) Text(date.replaceFirstChar { it.uppercase() }, fontSize = 16.sp, color = androidx.compose.material3.LocalContentColor.current,
             style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(androidx.compose.ui.graphics.Color(0x99000000), blurRadius = 12f)))
         Spacer(Modifier.height(16.dp))
         if (CardPrefs.on("ai")) { AiField(); Spacer(Modifier.height(8.dp)) }

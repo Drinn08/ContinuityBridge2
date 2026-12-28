@@ -451,7 +451,10 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
     val list = when { query.isNotBlank() -> results; showAll -> sorted; else -> pinned.take(18) }
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) { if (!warmup) runCatching { focus.requestFocus() } }
+    // Екранну клавіатуру не викликаємо сама: фокус у полі лише коли є справжня клавіатура
+    val cfg = LocalConfiguration.current
+    val hwKeyboard = cfg.keyboard != Configuration.KEYBOARD_NOKEYS && cfg.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+    LaunchedEffect(Unit) { if (!warmup && hwKeyboard) runCatching { focus.requestFocus() } }
     LaunchedEffect(sel, grid) { if (!grid && sel in list.indices) runCatching { listState.animateScrollToItem(maxOf(0, sel - 3)) } }
     Column(
         modifier.width(620.dp).heightIn(max = 600.dp).clip(RoundedCornerShape(28.dp))

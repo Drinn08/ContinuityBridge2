@@ -502,8 +502,15 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         val close = { sheet = null }
         when (current) {
             is Sheet.PickWidget -> {
-                val providers = remember { hub.providers().distinctBy { "${it.loadLabel(context.packageManager)}|${it.minWidth}x${it.minHeight}" }
-                    .sortedBy { p -> listOf("calendar", "clock", "weather", "music", "keep", "photos").indexOfFirst { p.provider.packageName.contains(it) }.let { if (it < 0) 99 else it } } }
+                // Список віджетів збирається у фоні: діалог з'являється одразу
+                var loaded by remember { mutableStateOf<List<android.appwidget.AppWidgetProviderInfo>?>(null) }
+                LaunchedEffect(Unit) {
+                    loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        hub.providers().distinctBy { "${it.loadLabel(context.packageManager)}|${it.minWidth}x${it.minHeight}" }
+                            .sortedBy { p -> listOf("calendar", "clock", "weather", "music", "keep", "photos").indexOfFirst { p.provider.packageName.contains(it) }.let { if (it < 0) 99 else it } }
+                    }
+                }
+                val providers = loaded.orEmpty()
                 Dialog(onDismissRequest = close) {
                     Column(Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 12.dp)) {
                         Text("Віджет", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)

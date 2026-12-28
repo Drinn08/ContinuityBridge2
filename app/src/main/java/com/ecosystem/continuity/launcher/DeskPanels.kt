@@ -120,7 +120,7 @@ internal fun FilesPanel(onClose: () -> Unit, modifier: Modifier) {
     val maxH = (LocalConfiguration.current.screenHeightDp - 150).coerceIn(300, 540)
     PanelFrame("Файли", onClose, modifier.width(820.dp).height(maxH.dp)) {
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.width(190.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(220.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 places.forEach { p ->
                     val on = !pc && dir == p.dir
                     Row(
