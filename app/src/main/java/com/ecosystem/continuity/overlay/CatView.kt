@@ -243,6 +243,7 @@ class CatView(context: Context) : View(context) {
     fun pause() {
         paused = true
         handler.removeCallbacks(ticker)
+        android.view.Choreographer.getInstance().removeFrameCallback(frameCb)
     }
 
     /** Щось прийшло: вуха вгору й маленький стрибок */
@@ -288,6 +289,7 @@ class CatView(context: Context) : View(context) {
     private fun wake() {
         if (paused) return
         handler.removeCallbacks(ticker)
+        android.view.Choreographer.getInstance().removeFrameCallback(frameCb)
         handler.post(ticker)
     }
 
@@ -297,15 +299,21 @@ class CatView(context: Context) : View(context) {
     private fun busyNow(now: Long) = all.any { it.busy } || marks.isNotEmpty() || now < blinkUntil || now < shutUntil ||
         now < pettedUntil || abs(goalX - aimX) > 0.03 || abs(goalY - aimY) > 0.03
 
+    private var lastTick = 0L
+    private val frameCb = android.view.Choreographer.FrameCallback { tick() }
+
     private fun tick() {
         if (paused) return
         val now = SystemClock.uptimeMillis()
+        // Поки котик рухається, кадри йдуть у такт екрана, але не частіше ~30 к/с: інтервали рівні, а не 32-57 мс від таймера
+        if (lastTick != 0L && now - lastTick < 28L) { android.view.Choreographer.getInstance().postFrameCallback(frameCb); return }
+        lastTick = now
         live(now)
         invalidate()
-        val delay = if (busy(now)) 45L
-        else (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L)
-        if (dozing && !busy(now)) return      // заснув: нерухомий кадр, нічого не малюємо до дотику
-        handler.postDelayed(ticker, delay)
+        val moving = busy(now)
+        if (dozing && !moving) return      // заснув: нерухомий кадр, нічого не малюємо до дотику
+        if (moving) android.view.Choreographer.getInstance().postFrameCallback(frameCb)
+        else handler.postDelayed(ticker, (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L))
     }
 
     private fun live(now: Long) {
