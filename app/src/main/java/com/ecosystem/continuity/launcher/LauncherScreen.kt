@@ -143,12 +143,13 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         if (!Bench.request) return@LaunchedEffect
         Bench.request = false
         LauncherSettings.show = false
+        scope.launch {
         val act = context as? android.app.Activity ?: return@LaunchedEffect
         val fk = home.items.firstOrNull { it is FolderItem }?.let { (it as FolderItem).key }
-        runBench(act, { setDrawer(it) },
+        try { runBench(act, { setDrawer(it) },
             if (fk != null) ({ sheet = Sheet.Folder(fk, androidx.compose.ui.geometry.Offset(300f, 400f)) }) else null,
-            { sheet = null })
-        LauncherSettings.show = true
+            { sheet = null }) } finally { Bench.running = false; Bench.variant = 0; LauncherSettings.show = true }
+        }
     }
     // Перетягування значків: що тягнемо, де палець (у координатах вікна), чи справді зсунулись, межі комірок
     var dragItem by remember { mutableStateOf<Item?>(null) }
