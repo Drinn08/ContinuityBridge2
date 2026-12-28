@@ -48,6 +48,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.utf16CodePoint
@@ -117,7 +118,7 @@ private fun loadPins(c: Context): List<String>? =
 private fun appIntent(action: String, pkg: String) = Intent(action, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 @Composable
-private fun Modifier.hoverBg(selected: Boolean = false): Modifier {
+internal fun Modifier.hoverBg(selected: Boolean = false): Modifier {
     val src = remember { MutableInteractionSource() }
     val hovered by src.collectIsHoveredAsState()
     val ink = MaterialTheme.colorScheme.onSurface
@@ -152,11 +153,15 @@ private fun Modifier.onRightClick(action: () -> Unit): Modifier = pointerInput(U
 }
 
 @Composable
-internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home: HomeModel, onContext: () -> Unit) {
+internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home: HomeModel, hub: WidgetHub, onPickWidget: () -> Unit, onContext: () -> Unit) {
     val context = LocalContext.current
     var startOpen by remember { mutableStateOf(false) }
     var seed by remember { mutableStateOf("") }
     var help by remember { mutableStateOf(false) }
+    // Панелі столу: Файли, Віджети, Швидкі налаштування (одна відкрита за раз)
+    var panel by remember { mutableStateOf("") }
+    var metaUsed by remember { mutableStateOf(false) }
+    fun openPanel(p: String) { panel = if (panel == p) "" else p; startOpen = false }
     var selected by remember { mutableStateOf<String?>(null) }
     var recents by remember { mutableStateOf(loadRecents(context)) }
     // Два робочі столи: довге утримання піктограми переносить її на інший стіл, Ctrl+1 і Ctrl+2 перемикають
@@ -198,19 +203,28 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
     Box(
         Modifier.fillMaxSize().focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyUp && (e.key == Key.MetaLeft || e.key == Key.MetaRight)) { startOpen = !startOpen; return@onPreviewKeyEvent true }
+                if (e.type == KeyEventType.KeyUp && (e.key == Key.MetaLeft || e.key == Key.MetaRight)) {
+                    val used = metaUsed; metaUsed = false
+                    if (!used) { panel = ""; startOpen = !startOpen }
+                    return@onPreviewKeyEvent true
+                }
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.isMetaPressed && e.key != Key.MetaLeft && e.key != Key.MetaRight) metaUsed = true
                 when {
+                    // Win+E або Ctrl+E - Файли, Win+W або Ctrl+Shift+W - Віджети, Win+A або Ctrl+Shift+A - Швидкі налаштування
+                    (e.isMetaPressed || e.isCtrlPressed) && e.key == Key.E -> { openPanel("files"); true }
+                    (e.isMetaPressed || (e.isCtrlPressed && e.isShiftPressed)) && e.key == Key.W -> { openPanel("widgets"); true }
+                    (e.isMetaPressed || (e.isCtrlPressed && e.isShiftPressed)) && e.key == Key.A -> { openPanel("quick"); true }
                     // Ctrl+1 / Ctrl+2 - робочі столи, Ctrl+Пробіл або клавіша Win - Пуск, Esc - закрити
                     e.isCtrlPressed && e.key == Key.One -> { switchDesk(0); true }
                     e.isCtrlPressed && e.key == Key.Two -> { switchDesk(1); true }
                     e.isCtrlPressed && e.key == Key.Spacebar -> { startOpen = !startOpen; true }
-                    e.key == Key.Escape && (startOpen || help) -> { startOpen = false; help = false; true }
+                    e.key == Key.Escape && (startOpen || help || panel.isNotEmpty()) -> { startOpen = false; help = false; panel = ""; true }
                     // F1 або Ctrl+/ - пам'ятка комбінацій
                     e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { help = !help; true }
                     // Alt+Tab: назад до попередньої програми, запущеної з CatPix (чужі вікна система не віддає)
                     e.isAltPressed && e.key == Key.Tab -> { recents.getOrNull(1)?.let { byPkg[it] }?.let(::launch); true }
-                    startOpen -> false
+                    startOpen || panel == "files" -> false
                     // Стрілки й Enter ходять по піктограмах, будь-яка літера чи цифра відкриває пошук
                     e.key == Key.DirectionDown -> { moveSel(1); true }
                     e.key == Key.DirectionUp -> { moveSel(-1); true }
@@ -224,7 +238,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                 }
             }
             .onRightClick { onContext() }
-            .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; startOpen = false }, onLongPress = { onContext() }) }
+            .pointerInput(Unit) { detectTapGestures(onTap = { selected = null; startOpen = false; panel = "" }, onLongPress = { onContext() }) }
     ) {
         // Піктограми стола: колонками зверху вниз, зліва направо
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 56.dp)) {
@@ -250,16 +264,19 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         var warm by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(1200); warm = false }
         if (start.value > 0.01f || warm) {
-            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, warm && !startOpen, ::launch, { startOpen = false },
+            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, warm && !startOpen, ::launch, { startOpen = false }, { openPanel("files") }, { openPanel("widgets") },
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer {
                     alpha = start.value.coerceIn(0f, 1f); translationY = (1f - start.value) * 40.dp.toPx()
                     val s = 0.96f + 0.04f * start.value; scaleX = s; scaleY = s
                 })
         }
 
+        Pop(panel == "files", Modifier.align(Alignment.Center).padding(bottom = 56.dp)) { FilesPanel({ panel = "" }, Modifier) }
+        Pop(panel == "widgets", Modifier.align(Alignment.CenterStart).padding(start = 16.dp, bottom = 64.dp)) { WidgetsPanel(hub, home, { panel = ""; onPickWidget() }, { panel = "" }, Modifier) }
+        Pop(panel == "quick", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 64.dp)) { QuickPanel(batteryLevel(context), { expandNotifications(context) }, { panel = "" }, Modifier) }
         if (help) ShortcutSheet(Modifier.align(Alignment.Center))
 
-        Taskbar(startOpen, { startOpen = !startOpen }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
+        Taskbar(startOpen, { panel = ""; startOpen = !startOpen }, panel, ::openPanel, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -314,7 +331,7 @@ private fun TaskButton(active: Boolean, label: String, onClick: () -> Unit, onSe
 }
 
 @Composable
-private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEntry>, running: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onPin: (String) -> Unit, desk: Int, onDesk: (Int) -> Unit, modifier: Modifier) {
+private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPanel: (String) -> Unit, pinned: List<AppEntry>, running: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onPin: (String) -> Unit, desk: Int, onDesk: (Int) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var battery by remember { mutableStateOf(-1) }
@@ -339,10 +356,13 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
                 }
             }
             Row(
-                Modifier.height(36.dp).width(170.dp).clip(RoundedCornerShape(18.dp)).hoverBg().background(ink.copy(alpha = 0.1f))
+                Modifier.height(36.dp).width(if (LocalConfiguration.current.screenWidthDp >= 1000) 170.dp else 44.dp).clip(RoundedCornerShape(18.dp)).hoverBg().background(ink.copy(alpha = 0.1f))
                     .pointerInput(Unit) { detectTapGestures(onTap = { onStart() }) }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
-            ) { Text("Пошук", fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ) { Text(if (LocalConfiguration.current.screenWidthDp >= 1000) "Пошук" else "🔍", fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            TaskButton(panel == "files", "Файли (Win+E)", { onPanel("files") }) { FolderGlyph(ink) }
+            TaskButton(panel == "widgets", "Віджети (Win+W)", { onPanel("widgets") }) { WidgetsGlyph(ink) }
+            Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
             pinned.forEach { app -> TaskIcon(app, false, onLaunch, onPin, pinned = true) }
             if (running.isNotEmpty()) Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
             running.forEach { app -> TaskIcon(app, true, onLaunch, onPin, pinned = false) }
@@ -357,10 +377,13 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, pinned: List<AppEnt
                     contentAlignment = Alignment.Center
                 ) { Text("${n + 1}", fontSize = 13.sp, color = if (desk == n) MaterialTheme.colorScheme.onPrimary else ink) }
             }
+            Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).hoverBg(panel == "quick").pointerInput(Unit) { detectTapGestures(onTap = { onPanel("quick") }) }.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (pcReady) "ПК" else "ПК —", fontSize = 12.sp, color = if (pcReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             phone?.let { Text("Тел. ${it.second}%", fontSize = 12.sp) }
             if (battery >= 0) Text("Планшет $battery%", fontSize = 12.sp)
-            Column(horizontalAlignment = Alignment.End) {
+            }
+            Column(Modifier.clip(RoundedCornerShape(10.dp)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { expandNotifications(context) }) }.padding(horizontal = 8.dp, vertical = 2.dp), horizontalAlignment = Alignment.End) {
                 Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)), fontSize = 13.sp, fontWeight = FontWeight.Medium, style = TextStyle(fontFeatureSettings = "tnum"))
                 Text(SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(now)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -381,7 +404,7 @@ private fun TaskIcon(app: AppEntry, running: Boolean, onLaunch: (AppEntry) -> Un
 }
 
 @Composable
-private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, seed: String, warmup: Boolean, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, seed: String, warmup: Boolean, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, onFiles: () -> Unit, onWidgets: () -> Unit, modifier: Modifier) {
     var tf by remember { mutableStateOf(TextFieldValue(seed, TextRange(seed.length))) }
     val query = tf.text
     var sel by remember { mutableStateOf(0) }
@@ -397,7 +420,7 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
     LaunchedEffect(Unit) { if (!warmup) runCatching { focus.requestFocus() } }
     LaunchedEffect(sel, grid) { if (!grid && sel in list.indices) runCatching { listState.animateScrollToItem(maxOf(0, sel - 3)) } }
     Column(
-        modifier.width(560.dp).heightIn(max = 560.dp).clip(RoundedCornerShape(28.dp))
+        modifier.width(620.dp).heightIn(max = 600.dp).clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)).padding(20.dp)
             .pointerInput(Unit) { detectTapGestures(onTap = {}) }
     ) {
@@ -429,17 +452,26 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
             LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
                 items(list.size) { i ->
                     val app = list[i]
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).hoverBg(i == sel)
-                            .pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) { Image(app.icon, null, Modifier.size(32.dp)); Text(app.label, fontSize = 15.sp) }
+                    val letter = app.label.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
+                    Column {
+                        if (showAll && query.isBlank() && (i == 0 || list[i - 1].label.firstOrNull()?.uppercaseChar()?.toString() != letter))
+                            Text(letter, Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).hoverBg(i == sel)
+                                .pointerInput(app) { detectTapGestures(onTap = { onLaunch(app) }) }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) { Image(app.icon, null, Modifier.size(32.dp)); Text(app.label, fontSize = 15.sp) }
+                    }
                 }
             }
             if (query.isBlank()) Text("‹ Закріплені", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).pointerInput(Unit) { detectTapGestures(onTap = { showAll = false; sel = 0 }) }.padding(6.dp))
         } else {
-            Text("Закріплені", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Закріплені", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Усі програми  ›", Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    .pointerInput(Unit) { detectTapGestures(onTap = { showAll = true; sel = 0 }) }.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
             Spacer(Modifier.height(8.dp))
             pinned.take(18).chunked(6).forEachIndexed { r, row ->
                 Row(Modifier.fillMaxWidth()) {
@@ -452,8 +484,6 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
                     repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("Усі програми ›", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).pointerInput(Unit) { detectTapGestures(onTap = { showAll = true; sel = 0 }) }.padding(6.dp))
             if (recents.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text("Недавні", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -465,6 +495,14 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
                 }
             }
         }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val ink = MaterialTheme.colorScheme.onSurface
+            Row(Modifier.clip(RoundedCornerShape(50)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { onFiles() }) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { FolderGlyph(ink, Modifier.size(20.dp)); Text("Файли", fontSize = 13.sp) }
+            Row(Modifier.clip(RoundedCornerShape(50)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { onWidgets() }) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { WidgetsGlyph(ink, Modifier.size(20.dp)); Text("Віджети", fontSize = 13.sp) }
+        }
     }
 }
 
@@ -472,7 +510,7 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
 private fun ShortcutSheet(modifier: Modifier) {
     val rows = listOf(
         "Win або Ctrl+Пробіл" to "Пуск", "Просто писати" to "Пошук програми", "Стрілки, Enter" to "Вибрати й відкрити значок",
-        "Ctrl+1, Ctrl+2" to "Робочі столи", "Alt+Tab" to "Попередня програма з CatPix", "Правий клік" to "Меню значка",
+        "Ctrl+1, Ctrl+2" to "Робочі столи", "Win+E або Ctrl+E" to "Файли", "Win+W" to "Віджети", "Win+A" to "Швидкі налаштування", "Alt+Tab" to "Попередня програма з CatPix", "Правий клік" to "Меню значка",
         "Утримання значка" to "На інший стіл", "F1 або Ctrl+/" to "Ця пам'ятка", "Esc" to "Закрити",
     )
     Column(modifier.width(460.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)).padding(24.dp)
@@ -484,4 +522,20 @@ private fun ShortcutSheet(modifier: Modifier) {
             }
         }
     }
+}
+
+private fun batteryLevel(c: Context): Int {
+    val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    return i?.let { it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100) } ?: -1
+}
+
+/** Панель виїжджає пружиною знизу й зникає назад; поки закрита, нічого не складається. */
+@Composable
+private fun Pop(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val t = remember { Animatable(0f) }
+    LaunchedEffect(visible) { withContext(FullMotion) { t.animateTo(if (visible) 1f else 0f, if (visible) Motion.quickIn else Motion.quickOut) } }
+    if (visible || t.value > 0.01f) Box(modifier.graphicsLayer {
+        alpha = t.value.coerceIn(0f, 1f); translationY = (1f - t.value) * 32.dp.toPx()
+        val k = 0.96f + 0.04f * t.value; scaleX = k; scaleY = k
+    }) { content() }
 }

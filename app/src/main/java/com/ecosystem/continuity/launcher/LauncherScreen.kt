@@ -470,7 +470,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             }
         }
 
-        DeskLayer(desk) { DeskScreen(apps, byPkg, home, onContext = { sheet = Sheet.HomeMenu }) }
+        DeskLayer(desk) { DeskScreen(apps, byPkg, home, hub, onPickWidget = { sheet = Sheet.PickWidget }, onContext = { sheet = Sheet.HomeMenu }) }
 
         // Меню завжди готове, але за екраном: відкриття - лише рух шару, без важкого першого складання
         Box(Modifier.fillMaxSize().graphicsLayer {
