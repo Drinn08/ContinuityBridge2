@@ -76,7 +76,7 @@ adb shell am start -a android.intent.action.DIAL >/dev/null; sleep 1
 mkdir -p catpix/cat
 for i in $(seq -w 1 10); do adb exec-out screencap -p > catpix/cat/app-$i.png; sleep 6; done
 sleep 8; adb pull /sdcard/cat.mp4 catpix/cat/cat.mp4 >/dev/null
-ffmpeg -loglevel error -i catpix/cat/cat.mp4 -vf "fps=3,crop=iw:130:0:0,tile=1x30" -frames:v 3 catpix/cat/strip-%d.png || true
+ffmpeg -loglevel error -i catpix/cat/cat.mp4 -vf "fps=2,crop=iw:130:0:0,tile=1x30" -frames:v 3 catpix/cat/strip-%d.png || true
 adb shell dumpsys window windows > catpix/cat/windows-full.txt; grep -i "continuity" catpix/cat/windows-full.txt > catpix/cat/windows.txt; adb shell dumpsys SurfaceFlinger --list | grep -i continuity >> catpix/cat/windows.txt; adb logcat -d -s AndroidRuntime:E System.err:W TabletOverlay:D | tail -30 >> catpix/cat/windows.txt
 # Робочий стіл CatPix: котик на картці ПК
 adb shell am start -n $app/.launcher.LauncherActivity; sleep 3
