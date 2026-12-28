@@ -209,7 +209,7 @@ class PixelCat(
             1 -> yarn()
             2 -> nap()
             3 -> clock()
-            5 -> notify()
+            5 -> noteSwat()
             6 -> alert()
             7 -> { groom(); nap() }
             else -> butterfly()
@@ -221,7 +221,7 @@ class PixelCat(
         queue.add(Step { _ -> running = false; handler.post { onDone() }; true })
     }
 
-    private fun notify() {
+    private fun noteSwat() {
         // Сповіщення: підбігає до острівця й двічі штовхає його лапою
         queue.add(moveTo({ islandX + (if (x < islandX) -22f else 22f) }))
         queue.add(Step({ face = if (x < islandX) 1 else -1 }) { true })
