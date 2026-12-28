@@ -214,9 +214,10 @@ class PixelCat(
             7 -> { groom(); nap() }
             else -> butterfly()
         }
-        // Назад: біжить до острівця, сідає, стрибає в нього
+        // Назад: встає, біжить до острівця, сідає, стрибає в нього
+        queue.add(play("stand_up"))
         queue.add(moveTo({ islandX + (if (x < islandX) -5f else 5f) }))
-        queue.add(play("sit", 0.5f))
+        queue.add(play("sit_down"))
         queue.add(hop(islandX, islandUp, -1, 2, 6, 0.8f, 6f))
         queue.add(Step { _ -> running = false; handler.post { onDone() }; true })
     }
@@ -225,7 +226,7 @@ class PixelCat(
         // Сповіщення: підбігає до острівця й двічі штовхає його лапою
         queue.add(moveTo({ islandX + (if (x < islandX) -22f else 22f) }))
         queue.add(Step({ face = if (x < islandX) 1 else -1 }) { true })
-        queue.add(play("sit", 0.3f))
+        queue.add(play("sit_down"))
         queue.add(play("swat"))
         queue.add(play("sit", 0.4f))
         queue.add(play("swat"))
@@ -236,13 +237,14 @@ class PixelCat(
         // Дзвінок: сидить біля острівця й насторожено дивиться на нього, поки він дзвонить
         queue.add(moveTo({ islandX + (if (x < islandX) -22f else 22f) }))
         queue.add(Step({ face = if (x < islandX) 1 else -1 }) { true })
-        queue.add(play("sit", 0.4f))
+        queue.add(play("sit_down"))
         queue.add(play("look", 4.0f))
         queue.add(play("sit", 1.0f))
     }
 
     private fun groom() {
         queue.add(moveTo(spot()))
+        queue.add(play("sit_down"))
         queue.add(play("sit", 0.8f))
         queue.add(play("look", 2.4f))
         queue.add(play("groom", 4.0f))
@@ -254,10 +256,12 @@ class PixelCat(
 
     private fun nap() {
         queue.add(moveTo(spot()))
-        queue.add(play("sit", 0.5f))
+        queue.add(play("sit_down"))
+        queue.add(play("sit", 0.4f))
         queue.add(play("lie_down"))
         queue.add(play("sleep", 5.0f) { e -> if (zMarks.size < (e / 1.4f).toInt() && zMarks.size < 3) zMarks.add(time) })
-        queue.add(play("sit", 0.6f))
+        queue.add(play("wake"))
+        queue.add(play("sit", 0.3f))
         queue.add(play("stretch"))
         queue.add(play("sit", 0.7f))
     }
@@ -266,7 +270,8 @@ class PixelCat(
         // Годинник у лівому верхньому куті: підходить, сідає під ним і тягнеться лапою
         queue.add(moveTo(34f))
         queue.add(Step({ face = -1 }) { true })
-        queue.add(play("sit", 0.7f))
+        queue.add(play("sit_down"))
+        queue.add(play("sit", 0.5f))
         queue.add(play("reach", 4.0f))
         queue.add(play("sit", 0.6f))
         queue.add(play("look", 1.4f))
@@ -298,6 +303,7 @@ class PixelCat(
         val fromRight = Random.nextBoolean()
         val spotX = worldW * (0.3f + Random.nextFloat() * 0.4f)
         queue.add(moveTo(spotX))
+        queue.add(play("sit_down"))
         var jumped = false
         queue.add(Step({
             set("sit"); bfOn = true; jumped = false

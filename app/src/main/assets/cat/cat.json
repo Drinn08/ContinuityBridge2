@@ -101,6 +101,27 @@
    "fps": 10,
    "loop": false,
    "stride": 0.0
+  },
+  "sit_down": {
+   "row": 14,
+   "frames": 4,
+   "fps": 10,
+   "loop": false,
+   "stride": 0.0
+  },
+  "stand_up": {
+   "row": 15,
+   "frames": 4,
+   "fps": 10,
+   "loop": false,
+   "stride": 0.0
+  },
+  "wake": {
+   "row": 16,
+   "frames": 4,
+   "fps": 8,
+   "loop": false,
+   "stride": 0.0
   }
  }
 }

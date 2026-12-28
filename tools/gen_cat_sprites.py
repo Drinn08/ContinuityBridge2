@@ -465,6 +465,29 @@ def props(outdir):
     sheet.save(f"{outdir}/props.png")
 
 
+def sit_down_frames():
+    return [frame(blend(POSES["stand"], POSES["sit"], smooth(t)), yoff=0.0, tailphase=i)
+            for i, t in enumerate((0.0, 0.35, 0.7, 1.0))]
+
+
+def stand_up_frames():
+    return [frame(blend(POSES["sit"], POSES["stand"], smooth(t)), tailphase=i, look=(0.2, 0))
+            for i, t in enumerate((0.0, 0.4, 0.8, 1.0))]
+
+
+def wake_frames():
+    fr = []
+    for i, t in enumerate((0.0, 0.3, 0.6, 1.0)):
+        fr.append(frame(blend(POSES["loaf"], POSES["sit"], smooth(t)), closed=max(0, 1 - t * 2.2), down=0.35 * (1 - t),
+                        mouth=0.5 if i == 1 else 0, look=(0, 0.2)))
+    return fr
+
+
+anim("sit_down", 10, False, sit_down_frames())
+anim("stand_up", 10, False, stand_up_frames())
+anim("wake", 8, False, wake_frames())
+
+
 def build(outdir):
     names = list(ANIMS)
     maxf = max(len(ANIMS[n]["frames"]) for n in names)
