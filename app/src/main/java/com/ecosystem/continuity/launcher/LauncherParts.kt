@@ -115,7 +115,8 @@ internal fun PcCard() {
             onDispose { owner.lifecycle.removeObserver(obs) }
         }
         // Поки відкрито меню, папку чи діалог, котик на картці стоїть: вона не перемальовується разом з анімацією поверх
-        LaunchedEffect(catView, CatGate.paused) { if (CatGate.paused) catView?.pause() else catView?.resume() }
+        // Читаємо стан через snapshotFlow: сама картка від цього не перескладається (раніше це давало важкий кадр на початку анімації)
+        LaunchedEffect(catView) { snapshotFlow { CatGate.paused }.collect { if (it) catView?.pause() else catView?.resume() } }
         AndroidView(
             factory = { c -> CatView(c).also { it.autoSleepMs = 120_000L; catView = it } },
             update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
