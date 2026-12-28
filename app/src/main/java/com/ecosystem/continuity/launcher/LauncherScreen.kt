@@ -276,10 +276,11 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         }
     }
     val scrimC = androidx.compose.material3.MaterialTheme.colorScheme.scrim
+    val scrimBrush = remember(scrimC) { androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f))) }
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
-            .then(if (Bench.noScrim || drawerPos.value > 0.01f) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f)))))
+            .drawBehind { if (!Bench.noScrim && drawerPos.value <= 0.01f && sheet == null) drawRect(scrimBrush) }
             .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
             .then(rootGesture)
             .statusBarsPadding().navigationBarsPadding()
