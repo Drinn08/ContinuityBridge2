@@ -38,12 +38,15 @@ class CatRoamer(
 
     companion object { const val NOTIFY = 5; const val ALERT = 6; const val NAP = 2; const val IDLE = 7 }
 
-    private val next = Runnable { start(-1) }
+    private var pending = false
+    private val next = Runnable { pending = false; start(-1) }
 
     /** Планує наступну сценку */
     fun schedule() {
-        handler.removeCallbacks(next)
-        if (!running) handler.postDelayed(next,
+        // Таймер, що вже йде, не скидаємо: острівець кличе це на кожну дрібну подію, і сценка ніколи б не почалась
+        if (running || pending) return
+        pending = true
+        handler.postDelayed(next,
             if (first) 8_000L + (Math.random() * 7_000).toLong() else 45_000L + (Math.random() * 45_000).toLong())
     }
 
@@ -51,6 +54,7 @@ class CatRoamer(
     fun cancel(hard: Boolean = true) {
         if (running && forced && !hard) return
         first = true
+        pending = false
         handler.removeCallbacks(next)
         if (running) finish()
     }
@@ -58,6 +62,7 @@ class CatRoamer(
     /** Подія змусила котика вийти: сповіщення (підбігає й штовхає лапою), дзвінок (насторожується), зарядка (лягає спати) */
     fun trigger(kind: Int) {
         if (running) return
+        pending = false
         handler.removeCallbacks(next)
         start(kind)
     }
