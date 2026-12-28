@@ -121,27 +121,42 @@ class PixelCat(
     private var running = false
     private var last = 0L
 
-    private val ticker = object : Runnable {
-        override fun run() {
+    private var lastKey = 0L
+
+    // Кадри йдуть у такт екрана (Choreographer), а перемальовуємо лише коли змінився піксель, кадр чи прозорість:
+    // крок за кроком рівний ритм без смикань від таймера
+    private val ticker = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(nanos: Long) {
             if (!running) return
-            val now = SystemClock.uptimeMillis()
-            val dt = if (last == 0L) 0.07f else ((now - last) / 1000f).coerceIn(0.01f, 0.2f)
-            last = now
+            val dt = if (last == 0L) 0.016f else ((nanos - last) / 1e9f).coerceIn(0.001f, 0.1f)
+            last = nanos
             update(dt)
-            invalidate()
-            if (running) handler.postDelayed(this, 70)   // ~14 кадрів на секунду
+            val key = stateKey()
+            if (key != lastKey) { lastKey = key; invalidate() }
+            if (running) android.view.Choreographer.getInstance().postFrameCallback(this)
         }
+    }
+
+    private fun stateKey(): Long {
+        val an = CatSprites.anims[anim] ?: return 0L
+        val idx = if (an.loop) ((animT * an.fps).toInt() % an.frames) else min(an.frames - 1, (animT * an.fps).toInt())
+        var k = anim.hashCode().toLong()
+        k = k * 31 + idx; k = k * 31 + x.roundToInt(); k = k * 31 + up.roundToInt(); k = k * 31 + face
+        k = k * 31 + (alpha * 40).toInt(); k = k * 31 + (if (ballOn) bx.roundToInt() * 7 + (bRoll.toInt() and 3) else -1)
+        k = k * 31 + (if (bfOn) bfx.roundToInt() * 5 + bfUp.roundToInt() + ((time * 7f).toInt() and 1) else -1)
+        k = k * 31 + zMarks.size * 100 + (time * 8f).toInt().takeIf { zMarks.isNotEmpty() }.let { it ?: 0 }
+        return k
     }
 
     fun start() {
         CatSprites.load(context)
         if (running) return
         buildScene()
-        running = true; last = 0L
-        handler.post(ticker)
+        running = true; last = 0L; lastKey = 0L
+        android.view.Choreographer.getInstance().postFrameCallback(ticker)
     }
 
-    fun stop() { running = false; handler.removeCallbacks(ticker) }
+    fun stop() { running = false; android.view.Choreographer.getInstance().removeFrameCallback(ticker) }
     override fun onDetachedFromWindow() { stop(); super.onDetachedFromWindow() }
 
     private fun wig0() { }
