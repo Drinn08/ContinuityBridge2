@@ -379,9 +379,6 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
     val phone by PcBridge.phone.collectAsState()
     val pcReady by PcBridge.isReady.collectAsState()
     val ink = MaterialTheme.colorScheme.onSurface
-    // У DeX Samsung малює власну нижню панель зі значками програм: дублі закріплених і запущених не показуємо
-    val dexCfg = LocalConfiguration.current
-    val dexBar = remember(dexCfg) { dexCfg.toString().contains("semDesktopModeEnabled=1") || (dexCfg.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK }
     Box(modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)).padding(horizontal = 12.dp)) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TaskButton(startOpen, "Пуск", onStart) {
@@ -398,12 +395,10 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
             ) { Text(if (LocalConfiguration.current.screenWidthDp >= 1000) "Пошук" else "⌕", fontSize = 15.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             TaskButton(panel == "files", "Файли (Win+E)", { onPanel("files") }) { FolderGlyph(ink) }
             TaskButton(panel == "widgets", "Додати віджет (Win+W)", { onPanel("widgets") }) { WidgetsGlyph(ink) }
-            if (!dexBar) {
-                Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
-                pinned.forEach { app -> TaskIcon(app, false, onLaunch, onPin, pinned = true) }
-                if (running.isNotEmpty()) Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
-                running.forEach { app -> TaskIcon(app, true, onLaunch, onPin, pinned = false) }
-            }
+            Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
+            pinned.forEach { app -> TaskIcon(app, false, onLaunch, onPin, pinned = true) }
+            if (running.isNotEmpty()) Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
+            running.forEach { app -> TaskIcon(app, true, onLaunch, onPin, pinned = false) }
         }
         // Системна область: зв'язок, заряд планшета й телефона, годинник і дата
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
