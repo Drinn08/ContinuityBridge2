@@ -303,8 +303,6 @@ class CatView(context: Context) : View(context) {
             while (pick != 0 && (pick == lastAct || pick == prevAct)) pick = Random.nextInt(1, 12)
             prevAct = lastAct; lastAct = pick
             act(now, pick)
-            // Коли котик на виду й заклопотаний (екран, картка ПК), між діями він ще й дихає: плавно, раз на дію
-            if (busyEvery.first < 4000L) breath.play(now, 2.4, 1.0, 1.035, 1.0)
         }
         nextAct = now + busyEvery.first + Random.nextLong(busyEvery.second)
     }

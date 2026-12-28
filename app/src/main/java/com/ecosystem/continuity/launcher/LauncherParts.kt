@@ -110,7 +110,7 @@ internal fun PcCard() {
             onDispose { owner.lifecycle.removeObserver(obs) }
         }
         AndroidView(
-            factory = { c -> CatView(c).also { it.busyEvery = 3000L to 4500L; catView = it } },
+            factory = { c -> CatView(c).also { catView = it } },
             update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
             // Дотик до котика міняє шубку; те саме бачать острівець і годинник планшета
             modifier = Modifier.size(if (ready) 64.dp else 44.dp).clickable {
