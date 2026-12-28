@@ -458,6 +458,7 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
     val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     // Екранну клавіатуру не викликаємо сама: фокус у полі лише коли є справжня клавіатура
+    val cfgCtx = LocalContext.current
     val cfg = LocalConfiguration.current
     val hwKeyboard = cfg.keyboard != Configuration.KEYBOARD_NOKEYS && cfg.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
     LaunchedEffect(Unit) { if (!warmup && hwKeyboard) runCatching { focus.requestFocus() } }
@@ -478,14 +479,14 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
                             Key.DirectionUp -> { sel = maxOf(sel - if (grid) 6 else 1, 0); true }
                             Key.DirectionRight -> if (grid) { sel = minOf(sel + 1, maxOf(0, list.size - 1)); true } else false
                             Key.DirectionLeft -> if (grid) { sel = maxOf(sel - 1, 0); true } else false
-                            Key.Enter, Key.NumPadEnter -> { list.getOrNull(sel)?.let(onLaunch); true }
+                            Key.Enter, Key.NumPadEnter -> { val hit = list.getOrNull(sel); if (hit != null) onLaunch(hit) else if (query.isNotBlank()) { runCatching { cfgCtx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(query.trim()))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; onClose() }; true }
                             else -> false
                         }
                     },
                 textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 decorationBox = { inner ->
-                    if (query.isEmpty()) Text("Знайти програму", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (query.isEmpty()) Text("Знайти програму, порахувати чи шукати в інтернеті", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     inner()
                 }
             )
@@ -507,6 +508,7 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
                     }
                 }
             }
+            if (query.isNotBlank()) QuickActions(query, LocalContext.current, onClose)
             if (query.isBlank()) Text("‹ Закріплені", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).pointerInput(Unit) { detectTapGestures(onTap = { showAll = false; sel = 0 }) }.padding(6.dp))
         } else {
