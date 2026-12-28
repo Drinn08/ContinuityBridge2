@@ -5,6 +5,8 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 
@@ -29,6 +31,7 @@ class CatRoamer(
     private fun dp(v: Int) = (v * d).toInt()
 
     private var view: PixelCat? = null
+    private var sentinel: View? = null
     private var running = false
     private var forced = false
     private var first = true
@@ -78,6 +81,19 @@ class CatRoamer(
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 0; y = 0 }
         try { wm.addView(cat, p) } catch (e: RuntimeException) { schedule(); return }
+        // Крихітне вікно 1x1 лише слухає дотики поза собою: на будь-який дотик під час сценки котик тікає до острівця
+        runCatching {
+            val s = object : View(app) {
+                override fun onTouchEvent(e: MotionEvent): Boolean { if (e.action == MotionEvent.ACTION_OUTSIDE) cat.flee(); return false }
+            }
+            val sp = WindowManager.LayoutParams(
+                1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.BOTTOM or Gravity.END }
+            wm.addView(s, sp); sentinel = s
+        }
         first = false; forced = kind >= 0
         view = cat; running = true
         onAway(true)
@@ -87,6 +103,7 @@ class CatRoamer(
     private fun finish() {
         forced = false
         view?.let { it.stop(); runCatching { wm.removeView(it) } }
+        sentinel?.let { runCatching { wm.removeView(it) } }; sentinel = null
         view = null; running = false
         onAway(false)
         schedule()
