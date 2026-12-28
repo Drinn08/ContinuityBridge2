@@ -30,9 +30,12 @@ class CatRoamer(
 
     private var view: PixelCat? = null
     private var running = false
+    private var forced = false
     private var first = true
 
-    private val next = Runnable { start() }
+    companion object { const val NOTIFY = 5; const val ALERT = 6; const val NAP = 2; const val IDLE = 7 }
+
+    private val next = Runnable { start(-1) }
 
     /** Планує наступну сценку */
     fun schedule() {
@@ -42,10 +45,18 @@ class CatRoamer(
     }
 
     /** Умови зламались (екран згас, відкрився CatPix, прийшло сповіщення): котик одразу вдома */
-    fun cancel() {
+    fun cancel(hard: Boolean = true) {
+        if (running && forced && !hard) return
         first = true
         handler.removeCallbacks(next)
         if (running) finish()
+    }
+
+    /** Подія змусила котика вийти: сповіщення (підбігає й штовхає лапою), дзвінок (насторожується), зарядка (лягає спати) */
+    fun trigger(kind: Int) {
+        if (running) return
+        handler.removeCallbacks(next)
+        start(kind)
     }
 
     /** Повноекранна гра чи відео: системні панелі сховані. Вікно накладки теж отримує цей стан, доступ до вмісту екрана не потрібен */
@@ -55,11 +66,11 @@ class CatRoamer(
         return !ins.isVisible(WindowInsets.Type.statusBars())
     }
 
-    private fun start() {
+    private fun start(kind: Int = -1) {
         if (running) return
-        if (!canRoam() || fullscreen() || home.measuredWidth == 0) { schedule(); return }
+        if (fullscreen() || home.measuredWidth == 0 || (kind < 0 && !canRoam())) { if (kind < 0) schedule(); return }
         val sw = app.resources.displayMetrics.widthPixels
-        val cat = PixelCat(app, CatView.coats.firstOrNull { it.name == home.coatName() } ?: CatView.coats[0], sw) { finish() }
+        val cat = PixelCat(app, CatView.coats.firstOrNull { it.name == home.coatName() } ?: CatView.coats[0], sw, kind) { finish() }
         val p = WindowManager.LayoutParams(
             sw, cat.heightPx, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -67,13 +78,14 @@ class CatRoamer(
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = 0; y = 0 }
         try { wm.addView(cat, p) } catch (e: RuntimeException) { schedule(); return }
-        first = false
+        first = false; forced = kind >= 0
         view = cat; running = true
         onAway(true)
         cat.start()
     }
 
     private fun finish() {
+        forced = false
         view?.let { it.stop(); runCatching { wm.removeView(it) } }
         view = null; running = false
         onAway(false)

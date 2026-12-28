@@ -85,6 +85,7 @@ class PixelCat(
     context: Context,
     private val coat: CatView.Coat,
     screenW: Int,
+    private val forceKind: Int = -1,
     private val onDone: () -> Unit,
 ) : View(context) {
     private val dp = resources.displayMetrics.density
@@ -196,9 +197,9 @@ class PixelCat(
     }
 
     private fun buildScene() {
-        var kind = Random.nextInt(5)
-        if (kind == lastKind) kind = (kind + 1 + Random.nextInt(4)) % 5
-        lastKind = kind
+        var kind = if (forceKind >= 0) forceKind else Random.nextInt(5)
+        if (forceKind < 0 && kind == lastKind) kind = (kind + 1 + Random.nextInt(4)) % 5
+        if (forceKind < 0) lastKind = kind
         x = islandX; up = islandUp; alpha = 0f
         val side = if (Random.nextBoolean()) 1 else -1
         val land = (islandX + side * (30f + Random.nextFloat() * 25f)).coerceIn(12f, worldW - 12f)
@@ -208,6 +209,9 @@ class PixelCat(
             1 -> yarn()
             2 -> nap()
             3 -> clock()
+            5 -> notify()
+            6 -> alert()
+            7 -> { groom(); nap() }
             else -> butterfly()
         }
         // Назад: біжить до острівця, сідає, стрибає в нього
@@ -215,6 +219,26 @@ class PixelCat(
         queue.add(play("sit", 0.5f))
         queue.add(hop(islandX, islandUp, -1, 2, 6, 0.8f, 6f))
         queue.add(Step { _ -> running = false; handler.post { onDone() }; true })
+    }
+
+    private fun notify() {
+        // Сповіщення: підбігає до острівця й двічі штовхає його лапою
+        queue.add(moveTo({ islandX + (if (x < islandX) -22f else 22f) }))
+        queue.add(Step({ face = if (x < islandX) 1 else -1 }) { true })
+        queue.add(play("sit", 0.3f))
+        queue.add(play("swat"))
+        queue.add(play("sit", 0.4f))
+        queue.add(play("swat"))
+        queue.add(play("sit", 0.8f))
+    }
+
+    private fun alert() {
+        // Дзвінок: сидить біля острівця й насторожено дивиться на нього, поки він дзвонить
+        queue.add(moveTo({ islandX + (if (x < islandX) -22f else 22f) }))
+        queue.add(Step({ face = if (x < islandX) 1 else -1 }) { true })
+        queue.add(play("sit", 0.4f))
+        queue.add(play("look", 4.0f))
+        queue.add(play("sit", 1.0f))
     }
 
     private fun groom() {

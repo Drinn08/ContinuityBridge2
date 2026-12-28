@@ -108,6 +108,8 @@ class TabletOverlay private constructor(context: Context) {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (i.action == Intent.ACTION_SCREEN_ON) touched()
+            // Підключили зарядку: котик іде лягати спати (сценка «спить»)
+            if (i.action == Intent.ACTION_POWER_CONNECTED && awake() && !IslandGate.launcherFront) roamer?.trigger(CatRoamer.NAP)
             refreshCat()
         }
     }
@@ -124,7 +126,7 @@ class TabletOverlay private constructor(context: Context) {
         if (IslandGate.launcherFront) island.cat.visibility = View.GONE
         else if (mode == Mode.IDLE && !away) island.cat.visibility = View.VISIBLE
         if (awake() && mode == Mode.IDLE && !IslandGate.launcherFront && !away) island.cat.resume() else island.cat.pause()
-        if (roamOk()) roamer?.schedule() else roamer?.cancel()
+        if (roamOk()) roamer?.schedule() else roamer?.cancel(hard = !awake() || IslandGate.launcherFront)
     }
 
     /** Хтось доторкнувся до острівця чи щось прийшло: котик прокидається й знову засинає за дві хвилини тиші */
@@ -158,6 +160,7 @@ class TabletOverlay private constructor(context: Context) {
         app.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_POWER_CONNECTED)
         })
         roamer = CatRoamer(app, wm, handler, island.cat, ::roamOk) { gone ->
             away = gone
@@ -168,7 +171,7 @@ class TabletOverlay private constructor(context: Context) {
         IslandGate.listener = { handler.post { refreshCat() } }
         jobs += scope.launch {
             NotificationBridge.callFlow.collect { call ->
-                if (call != null) show(Mode.CALL) else if (mode == Mode.CALL) show(Mode.IDLE)
+                if (call != null) { show(Mode.CALL); roamer?.trigger(CatRoamer.ALERT) } else if (mode == Mode.CALL) show(Mode.IDLE)
                 else render()
             }
         }
@@ -178,6 +181,7 @@ class TabletOverlay private constructor(context: Context) {
                 if (note != null && note.time >= startedAt && mode != Mode.CALL) {
                     shownNote = note
                     show(Mode.NOTE)
+                    if (awake() && !IslandGate.launcherFront) roamer?.trigger(CatRoamer.NOTIFY)
                     island.cat.perk()
                     touched()
                     handler.removeCallbacks(backToIdle)
