@@ -156,6 +156,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
     val context = LocalContext.current
     var startOpen by remember { mutableStateOf(false) }
     var seed by remember { mutableStateOf("") }
+    var help by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var recents by remember { mutableStateOf(loadRecents(context)) }
     // Два робочі столи: довге утримання піктограми переносить її на інший стіл, Ctrl+1 і Ctrl+2 перемикають
@@ -204,7 +205,9 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                     e.isCtrlPressed && e.key == Key.One -> { switchDesk(0); true }
                     e.isCtrlPressed && e.key == Key.Two -> { switchDesk(1); true }
                     e.isCtrlPressed && e.key == Key.Spacebar -> { startOpen = !startOpen; true }
-                    e.key == Key.Escape && startOpen -> { startOpen = false; true }
+                    e.key == Key.Escape && (startOpen || help) -> { startOpen = false; help = false; true }
+                    // F1 або Ctrl+/ - пам'ятка комбінацій
+                    e.key == Key.F1 || (e.isCtrlPressed && e.key == Key.Slash) -> { help = !help; true }
                     // Alt+Tab: назад до попередньої програми, запущеної з CatPix (чужі вікна система не віддає)
                     e.isAltPressed && e.key == Key.Tab -> { recents.getOrNull(1)?.let { byPkg[it] }?.let(::launch); true }
                     startOpen -> false
@@ -253,6 +256,8 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                     val s = 0.96f + 0.04f * start.value; scaleX = s; scaleY = s
                 })
         }
+
+        if (help) ShortcutSheet(Modifier.align(Alignment.Center))
 
         Taskbar(startOpen, { startOpen = !startOpen }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
@@ -458,6 +463,24 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
                         Image(app.icon, null, Modifier.size(28.dp)); Text(app.label, fontSize = 14.sp)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutSheet(modifier: Modifier) {
+    val rows = listOf(
+        "Win або Ctrl+Пробіл" to "Пуск", "Просто писати" to "Пошук програми", "Стрілки, Enter" to "Вибрати й відкрити значок",
+        "Ctrl+1, Ctrl+2" to "Робочі столи", "Alt+Tab" to "Попередня програма з CatPix", "Правий клік" to "Меню значка",
+        "Утримання значка" to "На інший стіл", "F1 або Ctrl+/" to "Ця пам'ятка", "Esc" to "Закрити",
+    )
+    Column(modifier.width(460.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)).padding(24.dp)
+        .pointerInput(Unit) { detectTapGestures(onTap = {}) }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Комбінації клавіш", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        rows.forEach { (k, v) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(k, fontSize = 14.sp, fontWeight = FontWeight.Medium); Text(v, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
