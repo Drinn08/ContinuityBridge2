@@ -261,7 +261,7 @@ class CatView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         live(now)
         invalidate()
-        val delay = if (busy(now)) 33L
+        val delay = if (busy(now)) 45L
         else (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L)
         handler.postDelayed(ticker, delay)
     }
@@ -278,7 +278,7 @@ class CatView(context: Context) : View(context) {
         }
         val petted = now < pettedUntil
         if (now > nextGlance) {                      // дивиться то туди, то сюди
-            nextGlance = now + 2500 + Random.nextLong(5000)
+            nextGlance = now + 4500 + Random.nextLong(7000)
             goalX = Random.nextDouble(-0.9, 0.9)
             goalY = Random.nextDouble(-0.4, 0.5)
         }
