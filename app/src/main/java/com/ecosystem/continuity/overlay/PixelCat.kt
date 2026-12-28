@@ -144,6 +144,8 @@ class PixelCat(
     fun stop() { running = false; handler.removeCallbacks(ticker) }
     override fun onDetachedFromWindow() { stop(); super.onDetachedFromWindow() }
 
+    private fun wig0() { }
+
     private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
     private fun a() = CatSprites.anims[anim]!!
     private fun set(name: String) { anim = name; animT = 0f }
@@ -174,7 +176,7 @@ class PixelCat(
 
     private fun hop(x1: Float, up1: Float, fade: Int, from: Int, to: Int, dur: Float, peak: Float): Step {
         var e = 0f; var x0 = 0f; var u0 = 0f; var a0 = 0f
-        return Step({ e = 0f; x0 = x; u0 = up; a0 = alpha; face = if (x1 >= x) 1 else -1; anim = "jump" }) { dt ->
+        return Step({ hopping = true; e = 0f; x0 = x; u0 = up; a0 = alpha; face = if (x1 >= x) 1 else -1; anim = "jump" }) { dt ->
             e += dt
             val t = min(1f, e / dur)
             x = lerp(x0, x1, t)
@@ -182,6 +184,7 @@ class PixelCat(
             val an = CatSprites.anims["jump"]!!
             animT = (lerp(from.toFloat(), to.toFloat(), t) + 0.01f) / an.fps
             alpha = if (fade > 0) lerp(a0, 1f, min(1f, t * 3f)) else if (fade < 0) lerp(a0, 0f, max(0f, (t - 0.45f) / 0.55f)) else alpha
+            if (t >= 1f) hopping = false
             t >= 1f
         }
     }
@@ -214,8 +217,26 @@ class PixelCat(
             7 -> { groom(); nap() }
             else -> butterfly()
         }
-        // Назад: встає, біжить до острівця, сідає, стрибає в нього
-        queue.add(play("stand_up"))
+        addReturn()
+    }
+
+    private var returning = false
+    private var hopping = false
+    private var fleePending = false
+
+    /** Дотик до екрана: котик не заважає й швидко тікає назад до острівця */
+    fun flee() { if (!returning) fleePending = true }
+
+    private fun addReturn() {
+        // Назад: встає (чи прокидається), біжить до острівця, сідає, стрибає в нього
+        var wait = 0f
+        queue.add(Step({
+            returning = true
+            val a = anim
+            if (a == "sleep" || a == "lie_down") { set("wake"); wait = frames("wake") }
+            else if (a == "sit" || a == "look" || a == "groom" || a == "reach" || a == "swat" || a == "stretch") { set("stand_up"); wait = frames("stand_up") }
+            else wait = 0f
+        }) { dt -> animT += dt; animT >= wait })
         queue.add(moveTo({ islandX + (if (x < islandX) -5f else 5f) }))
         queue.add(play("sit_down"))
         queue.add(hop(islandX, islandUp, -1, 2, 6, 0.8f, 6f))
@@ -325,6 +346,12 @@ class PixelCat(
 
     private fun update(dt: Float) {
         time += dt
+        if (fleePending && !hopping && !returning) {
+            fleePending = false
+            queue.clear(); step = null; ballOn = false; bfOn = false; zMarks.clear()
+            wig0()
+            addReturn()
+        }
         while (true) {
             val st = step ?: queue.removeFirstOrNull()?.also { step = it; it.begin() } ?: break
             if (st.tick(dt)) { step = null; if (!running) return } else break
