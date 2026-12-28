@@ -95,38 +95,59 @@ class AudioToPcService : Service() {
         val record = try {
             @Suppress("MissingPermission")
             AudioRecord.Builder().setAudioFormat(format).setAudioPlaybackCaptureConfig(config)
-                .setBufferSizeInBytes(frame * 4).build()
+                .setBufferSizeInBytes(frame * 10).build()
         } catch (e: Exception) {
             AudioToPc.problem.value = "Android не дав захопити звук"
             stopSelf(); return
         }
-        var announced: PcChannel? = null
+        // Захоплення і відправка в різних потоках: повільна мережа не має переповнювати буфер запису
+        val queue = java.util.concurrent.ArrayBlockingQueue<ByteArray>(100) // до 2 с
+        val sender = Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+            var announced: PcChannel? = null
+            try {
+                while (running || queue.isNotEmpty()) {
+                    val chunk = queue.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    val channel = if (PcBridge.route.value == "через інтернет") null else PcBridge.audioChannel()
+                    if (channel == null) {
+                        if (announced != null) { announced = null; AudioToPc.restoreVolume(this) }
+                        continue
+                    }
+                    if (announced == null) muteTablet()
+                    try {
+                        if (channel !== announced) {
+                            channel.write(PcMessage(PcMessageType.AUDIO_START, text = "pcm16;$rate;2"))
+                            announced = channel
+                            queue.clear() // старе не відтворюємо: не копимо затримку
+                        }
+                        channel.writeChunk(PcMessageType.AUDIO_STREAM_ID, chunk, chunk.size)
+                    } catch (e: IOException) {
+                        announced = null
+                    }
+                }
+            } catch (e: InterruptedException) {
+            }
+        }, "audio-send").also { it.start() }
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
         val buffer = ByteArray(frame)
         try {
             record.startRecording()
             while (running) {
-                val n = record.read(buffer, 0, buffer.size)
-                if (n <= 0) continue
-                // Через інтернет-посередника звук не шлемо: затримка й навантаження
-                val channel = if (PcBridge.route.value == "через інтернет") null else PcBridge.audioChannel()
-                if (channel == null) {
-                    if (announced != null) { announced = null; AudioToPc.restoreVolume(this) }
-                    Thread.sleep(200); continue
+                // Читаємо рівно кадр: короткі читання дали б непарні шматки
+                var got = 0
+                while (got < frame && running) {
+                    val n = record.read(buffer, got, frame - got)
+                    if (n < 0) { running = false; break }
+                    got += n
                 }
-                if (announced == null) muteTablet()
-                try {
-                    if (channel !== announced) {
-                        channel.write(PcMessage(PcMessageType.AUDIO_START, text = "pcm16;$rate;2"))
-                        announced = channel
-                    }
-                    channel.writeChunk(PcMessageType.AUDIO_STREAM_ID, buffer, n)
-                } catch (e: IOException) {
-                    announced = null
-                }
+                if (got < frame) break
+                // Якщо мережа відстає на 2 с, викидаємо найстаріше
+                if (!queue.offer(buffer.copyOf())) { queue.poll(); queue.offer(buffer.copyOf()) }
             }
         } finally {
             runCatching { record.stop() }
             record.release()
+            sender.interrupt()
             runCatching { PcBridge.audioChannel()?.write(PcMessage(PcMessageType.AUDIO_STOP)) }
         }
     }
