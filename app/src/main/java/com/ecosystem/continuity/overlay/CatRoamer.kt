@@ -9,9 +9,9 @@ import android.view.WindowInsets
 import android.view.WindowManager
 
 /**
- * Котик, що сам виходить з острівця на екран, коли відкрита якась програма. Це сценка на кілька десятків
- * секунд: він зістрибує, іде вздовж верхнього краю, сідає вмиватися, гасає за клубком, куняє чи тягнеться
- * до годинника, а потім іде назад і стрибає в острівець. Перша сценка через 8-15 с після відкриття програми,
+ * Котик, що сам виходить з острівця на екран, коли відкрита якась програма. Це піксельна сценка на кілька десятків
+ * секунд: він зістрибує, іде чи біжить вздовж верхнього краю, вмивається, гасає за клубком, куняє, тягнеться
+ * до годинника чи ловить метелика, а потім іде назад і стрибає в острівець. Перша сценка через 8-15 с після відкриття програми,
  * далі раз на 45-90 с. Між сценками вікно прибране й нічого не малюється. Котик не ловить дотики
  * (FLAG_NOT_TOUCHABLE), тож програма під ним працює як завжди. У повноекранному режимі (ігри, відео)
  * і поки на екрані CatPix не виходить.
@@ -28,7 +28,7 @@ class CatRoamer(
     private val d = app.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
 
-    private var view: CatWalker? = null
+    private var view: PixelCat? = null
     private var running = false
     private var first = true
 
@@ -59,10 +59,9 @@ class CatRoamer(
         if (running) return
         if (!canRoam() || fullscreen() || home.measuredWidth == 0) { schedule(); return }
         val sw = app.resources.displayMetrics.widthPixels
-        val cat = CatWalker(app, CatView.coats.firstOrNull { it.name == home.coatName() } ?: CatView.coats[0],
-            sw, dp(46).toFloat(), sw / 2f, dp(26).toFloat()) { finish() }
+        val cat = PixelCat(app, CatView.coats.firstOrNull { it.name == home.coatName() } ?: CatView.coats[0], sw) { finish() }
         val p = WindowManager.LayoutParams(
-            sw, dp(110), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            sw, cat.heightPx, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT

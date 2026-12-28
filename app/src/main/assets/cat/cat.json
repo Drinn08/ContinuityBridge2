@@ -1,0 +1,106 @@
+{
+ "w": 58,
+ "h": 40,
+ "gx": 28,
+ "gy": 34,
+ "anims": {
+  "walk": {
+   "row": 0,
+   "frames": 8,
+   "fps": 12,
+   "loop": true,
+   "stride": 16.53
+  },
+  "run": {
+   "row": 1,
+   "frames": 6,
+   "fps": 14,
+   "loop": true,
+   "stride": 29.52
+  },
+  "sit": {
+   "row": 2,
+   "frames": 4,
+   "fps": 4,
+   "loop": true,
+   "stride": 0.0
+  },
+  "look": {
+   "row": 3,
+   "frames": 6,
+   "fps": 5,
+   "loop": true,
+   "stride": 0.0
+  },
+  "groom": {
+   "row": 4,
+   "frames": 8,
+   "fps": 8,
+   "loop": true,
+   "stride": 0.0
+  },
+  "sleep": {
+   "row": 5,
+   "frames": 6,
+   "fps": 4,
+   "loop": true,
+   "stride": 0.0
+  },
+  "lie_down": {
+   "row": 6,
+   "frames": 6,
+   "fps": 8,
+   "loop": false,
+   "stride": 0.0
+  },
+  "stretch": {
+   "row": 7,
+   "frames": 8,
+   "fps": 8,
+   "loop": false,
+   "stride": 0.0
+  },
+  "jump": {
+   "row": 8,
+   "frames": 9,
+   "fps": 10,
+   "loop": false,
+   "stride": 0.0
+  },
+  "swat": {
+   "row": 9,
+   "frames": 6,
+   "fps": 10,
+   "loop": false,
+   "stride": 0.0
+  },
+  "reach": {
+   "row": 10,
+   "frames": 6,
+   "fps": 8,
+   "loop": true,
+   "stride": 0.0
+  },
+  "pounce": {
+   "row": 11,
+   "frames": 7,
+   "fps": 10,
+   "loop": false,
+   "stride": 0.0
+  },
+  "wiggle": {
+   "row": 12,
+   "frames": 6,
+   "fps": 10,
+   "loop": true,
+   "stride": 0.0
+  },
+  "turn": {
+   "row": 13,
+   "frames": 3,
+   "fps": 10,
+   "loop": false,
+   "stride": 0.0
+  }
+ }
+}

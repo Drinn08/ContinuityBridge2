@@ -1,0 +1,349 @@
+package com.ecosystem.continuity.overlay
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import androidx.core.graphics.ColorUtils
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sign
+import kotlin.math.sin
+import kotlin.random.Random
+
+/**
+ * Спрайт-лист піксельного котика (власний, його малює tools/gen_cat_sprites.py) і колір шубки:
+ * п'ять умовних відтінків листа міняються на шубку точною заміною пікселів, один раз на шубку.
+ */
+object CatSprites {
+    class Anim(val row: Int, val frames: Int, val fps: Float, val loop: Boolean, val stride: Float)
+
+    var anims: Map<String, Anim> = emptyMap(); private set
+    var fw = 58; private set
+    var fh = 40; private set
+    var gx = 28; private set
+    var gy = 34; private set
+    private var base: Bitmap? = null
+    private var propsBmp: Bitmap? = null
+    private val byCoat = HashMap<String, Bitmap>()
+
+    @Synchronized
+    fun load(context: Context) {
+        if (base != null) return
+        val am = context.applicationContext.assets
+        val opt = BitmapFactory.Options().apply { inScaled = false }
+        base = am.open("cat/cat.png").use { BitmapFactory.decodeStream(it, null, opt) }
+        propsBmp = am.open("cat/props.png").use { BitmapFactory.decodeStream(it, null, opt) }
+        val j = JSONObject(am.open("cat/cat.json").bufferedReader().use { it.readText() })
+        fw = j.getInt("w"); fh = j.getInt("h"); gx = j.getInt("gx"); gy = j.getInt("gy")
+        val a = j.getJSONObject("anims")
+        val m = HashMap<String, Anim>()
+        for (k in a.keys()) {
+            val o = a.getJSONObject(k)
+            m[k] = Anim(o.getInt("row"), o.getInt("frames"), o.getDouble("fps").toFloat(), o.getBoolean("loop"), o.getDouble("stride").toFloat())
+        }
+        anims = m
+    }
+
+    val props: Bitmap get() = propsBmp!!
+
+    @Synchronized
+    fun sheet(coat: CatView.Coat): Bitmap = byCoat.getOrPut(coat.name) {
+        val src = base!!
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val map = HashMap<Int, Int>()
+        map[0xFFF3A24F.toInt()] = coat.fur
+        map[0xFFD67A2B.toInt()] = coat.stripe
+        map[0xFFFFF4E6.toInt()] = coat.light
+        map[0xFF8CC63F.toInt()] = coat.iris
+        map[0xFFAF7539.toInt()] = ColorUtils.blendARGB(coat.fur, Color.BLACK, 0.28f)
+        for (i in px.indices) { val c = px[i]; if (c ushr 24 == 255) map[c]?.let { px[i] = it } }
+        Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+}
+
+/**
+ * Піксельний котик на екрані поверх програм. Малюється цілими пікселями спрайта (без згладжування),
+ * 12-14 кадрів на секунду, позиція зсувається на довжину кроку за цикл ходи, тож лапи не ковзають.
+ * Сценки: вмивається, ганяє клубок, куняє, тягнеться до годинника, ловить метелика.
+ * Малює лише поки триває сценка, дотики не ловить.
+ */
+class PixelCat(
+    context: Context,
+    private val coat: CatView.Coat,
+    screenW: Int,
+    private val onDone: () -> Unit,
+) : View(context) {
+    private val dp = resources.displayMetrics.density
+    private val n = max(2, (dp * 1.6f).roundToInt())          // екранних пікселів в одному пікселі спрайта
+    val baseY = (dp * 52f).roundToInt()                          // де земля (низ лап) у вікні
+    val heightPx = (dp * 84f).roundToInt()
+    private val worldW = screenW / n
+    private val islandX = worldW / 2f
+    private val islandUp = (baseY - dp * 26f) / n
+
+    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
+    private val textPaint = Paint().apply { isAntiAlias = false; color = Color.argb(230, 150, 150, 175); typeface = android.graphics.Typeface.MONOSPACE; isFakeBoldText = true }
+    private val handler = Handler(Looper.getMainLooper())
+
+    // Стан (піксельні одиниці спрайта; up - вгору від землі)
+    private var x = islandX
+    private var up = islandUp
+    private var face = 1
+    private var anim = "sit"
+    private var animT = 0f
+    private var alpha = 0f
+    private var time = 0f
+
+    private var ballOn = false
+    private var bx = 0f; private var bv = 0f; private var bRoll = 0f
+    private var bfOn = false
+    private var bfx = 0f; private var bfUp = 0f
+    private val zMarks = ArrayList<Float>()
+
+    private class Step(val begin: () -> Unit = {}, val tick: (Float) -> Boolean)
+    private val queue = ArrayDeque<Step>()
+    private var step: Step? = null
+    private var running = false
+    private var last = 0L
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!running) return
+            val now = SystemClock.uptimeMillis()
+            val dt = if (last == 0L) 0.07f else ((now - last) / 1000f).coerceIn(0.01f, 0.2f)
+            last = now
+            update(dt)
+            invalidate()
+            if (running) handler.postDelayed(this, 70)   // ~14 кадрів на секунду
+        }
+    }
+
+    fun start() {
+        CatSprites.load(context)
+        if (running) return
+        buildScene()
+        running = true; last = 0L
+        handler.post(ticker)
+    }
+
+    fun stop() { running = false; handler.removeCallbacks(ticker) }
+    override fun onDetachedFromWindow() { stop(); super.onDetachedFromWindow() }
+
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+    private fun a() = CatSprites.anims[anim]!!
+    private fun set(name: String) { anim = name; animT = 0f }
+    private fun frames(name: String) = CatSprites.anims[name]!!.let { it.frames / it.fps }
+
+    private fun wait(t: Float, begin: () -> Unit = {}, each: (Float) -> Unit = {}): Step {
+        var e = 0f
+        return Step({ e = 0f; begin() }) { dt -> e += dt; animT += dt; each(e); e >= t }
+    }
+
+    private fun play(name: String, dur: Float = frames(name), each: (Float) -> Unit = {}) = wait(dur, { set(name) }, each)
+
+    private fun moveTo(target: () -> Float, settle: () -> Boolean = { true }): Step = Step({
+        set(if (abs(target() - x) > 90f) "run" else "walk")
+    }) { dt ->
+        val d = target() - x
+        val dist = abs(d)
+        if (dist > 0.5f) face = if (d >= 0f) 1 else -1
+        val an = a()
+        val speed = an.stride * an.fps / an.frames
+        x += sign(d) * min(speed * dt, dist)
+        x = x.coerceIn(6f, worldW - 6f)
+        animT += dt
+        dist < 0.5f && settle()
+    }
+
+    private fun moveTo(tx: Float) = moveTo({ tx })
+
+    private fun hop(x1: Float, up1: Float, fade: Int, from: Int, to: Int, dur: Float, peak: Float): Step {
+        var e = 0f; var x0 = 0f; var u0 = 0f; var a0 = 0f
+        return Step({ e = 0f; x0 = x; u0 = up; a0 = alpha; face = if (x1 >= x) 1 else -1; anim = "jump" }) { dt ->
+            e += dt
+            val t = min(1f, e / dur)
+            x = lerp(x0, x1, t)
+            up = lerp(u0, up1, t) + peak * 4f * t * (1f - t)
+            val an = CatSprites.anims["jump"]!!
+            animT = (lerp(from.toFloat(), to.toFloat(), t) + 0.01f) / an.fps
+            alpha = if (fade > 0) lerp(a0, 1f, min(1f, t * 3f)) else if (fade < 0) lerp(a0, 0f, max(0f, (t - 0.45f) / 0.55f)) else alpha
+            t >= 1f
+        }
+    }
+
+    private var lastKind = -1
+
+    private fun spot(): Float {
+        repeat(8) {
+            val v = worldW * (0.14f + Random.nextFloat() * 0.72f)
+            if (abs(v - islandX) > 40f) return v
+        }
+        return if (islandX > worldW / 2) worldW * 0.2f else worldW * 0.8f
+    }
+
+    private fun buildScene() {
+        var kind = Random.nextInt(5)
+        if (kind == lastKind) kind = (kind + 1 + Random.nextInt(4)) % 5
+        lastKind = kind
+        x = islandX; up = islandUp; alpha = 0f
+        val side = if (Random.nextBoolean()) 1 else -1
+        val land = (islandX + side * (30f + Random.nextFloat() * 25f)).coerceIn(12f, worldW - 12f)
+        queue.add(hop(land, 0f, 1, 0, 9, 0.9f, 10f))
+        when (kind) {
+            0 -> groom()
+            1 -> yarn()
+            2 -> nap()
+            3 -> clock()
+            else -> butterfly()
+        }
+        // Назад: біжить до острівця, сідає, стрибає в нього
+        queue.add(moveTo({ islandX + (if (x < islandX) -5f else 5f) }))
+        queue.add(play("sit", 0.5f))
+        queue.add(hop(islandX, islandUp, -1, 2, 6, 0.8f, 6f))
+        queue.add(Step { _ -> running = false; handler.post { onDone() }; true })
+    }
+
+    private fun groom() {
+        queue.add(moveTo(spot()))
+        queue.add(play("sit", 0.8f))
+        queue.add(play("look", 2.4f))
+        queue.add(play("groom", 4.0f))
+        queue.add(play("sit", 0.6f))
+        queue.add(play("look", 1.5f))
+        queue.add(play("groom", 2.0f))
+        queue.add(play("sit", 1.0f))
+    }
+
+    private fun nap() {
+        queue.add(moveTo(spot()))
+        queue.add(play("sit", 0.5f))
+        queue.add(play("lie_down"))
+        queue.add(play("sleep", 5.0f) { e -> if (zMarks.size < (e / 1.4f).toInt() && zMarks.size < 3) zMarks.add(time) })
+        queue.add(play("sit", 0.6f))
+        queue.add(play("stretch"))
+        queue.add(play("sit", 0.7f))
+    }
+
+    private fun clock() {
+        // Годинник у лівому верхньому куті: підходить, сідає під ним і тягнеться лапою
+        queue.add(moveTo(34f))
+        queue.add(Step({ face = -1 }) { true })
+        queue.add(play("sit", 0.7f))
+        queue.add(play("reach", 4.0f))
+        queue.add(play("sit", 0.6f))
+        queue.add(play("look", 1.4f))
+    }
+
+    private fun yarn() {
+        queue.add(moveTo(spot()))
+        queue.add(Step({
+            face = if (x < worldW / 2) 1 else -1
+            set("sit")
+            ballOn = true; bv = 0f; bRoll = 0f
+            bx = (x + face * 24f).coerceIn(14f, worldW - 14f)
+        }) { dt -> animT += dt; true })
+        queue.add(play("sit", 0.5f))
+        queue.add(play("wiggle", 1.2f))
+        repeat(2) { k ->
+            var hit = false
+            queue.add(play("pounce", frames("pounce")) { e ->
+                if (!hit && e > 0.42f) { hit = true; bv = face * (if (k == 0) 95f else 55f) }
+            })
+            queue.add(moveTo({ bx - face * 18f }) { abs(bv) < 4f })
+            queue.add(play("wiggle", if (k == 0) 0.9f else 0.5f))
+        }
+        queue.add(play("sit", 1.4f))
+        queue.add(Step({}) { ballOn = false; true })
+    }
+
+    private fun butterfly() {
+        val fromRight = Random.nextBoolean()
+        val spotX = worldW * (0.3f + Random.nextFloat() * 0.4f)
+        queue.add(moveTo(spotX))
+        var jumped = false
+        queue.add(Step({
+            set("sit"); bfOn = true; jumped = false
+            bfx = if (fromRight) worldW + 6f else -6f
+            bfUp = 30f
+        }) { dt ->
+            animT += dt
+            val dir = if (fromRight) -1f else 1f
+            bfx += dir * 22f * dt
+            bfUp = 28f + 6f * sin(time * 3.2f)
+            if (abs(bfx - x) < 140f) { face = if (bfx >= x) 1 else -1; if (anim == "sit") set("look") }
+            if (!jumped && abs(bfx - x) < 26f) { jumped = true; set("jump") }
+            if (anim == "jump" && animT >= frames("jump")) set("sit")
+            (bfx < -8f || bfx > worldW + 8f) && jumped
+        })
+        queue.add(Step({ bfOn = false; set("sit") }) { true })
+        queue.add(play("sit", 1.0f))
+    }
+
+    private fun update(dt: Float) {
+        time += dt
+        while (true) {
+            val st = step ?: queue.removeFirstOrNull()?.also { step = it; it.begin() } ?: break
+            if (st.tick(dt)) { step = null; if (!running) return } else break
+        }
+        if (ballOn) {
+            bx += bv * dt
+            bRoll += abs(bv) * dt / 3f
+            bv *= exp(-dt * 1.7f)
+            if (abs(bv) < 2f) bv = 0f
+            if (bx < 8f) { bx = 8f; bv = abs(bv) * 0.5f } else if (bx > worldW - 8f) { bx = worldW - 8f; bv = -abs(bv) * 0.5f }
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (alpha <= 0.01f) return
+        val an = a()
+        val idx = if (an.loop) ((animT * an.fps).toInt() % an.frames) else min(an.frames - 1, (animT * an.fps).toInt())
+        val fw = CatSprites.fw; val fh = CatSprites.fh
+        val px = x.roundToInt(); val py = up.roundToInt()
+        paint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        // Клубок і метелик
+        if (ballOn) {
+            val f = ((bRoll.toInt() % 4) + 4) % 4
+            val l = ((bx.roundToInt() - 6) * n)
+            c.drawBitmap(CatSprites.props, Rect(f * 12, 0, f * 12 + 12, 12), Rect(l, baseY - 11 * n, l + 12 * n, baseY + n), paint)
+        }
+        if (bfOn) {
+            val f = 4 + ((time * 7f).toInt() % 2)
+            val l = ((bfx.roundToInt() - 6) * n)
+            val t = baseY - ((bfUp.roundToInt() + 6) * n)
+            c.drawBitmap(CatSprites.props, Rect(f * 12, 0, f * 12 + 12, 12), Rect(l, t, l + 12 * n, t + 12 * n), paint)
+        }
+        val src = Rect(idx * fw, an.row * fh, idx * fw + fw, an.row * fh + fh)
+        val left = (px - CatSprites.gx) * n
+        val top = baseY - (CatSprites.gy + py) * n
+        val dst = Rect(left, top, left + fw * n, top + fh * n)
+        val save = c.save()
+        if (face < 0) c.scale(-1f, 1f, (px * n).toFloat(), 0f)
+        c.drawBitmap(CatSprites.sheet(coat), src, dst, paint)
+        c.restoreToCount(save)
+        if (zMarks.isNotEmpty()) {
+            textPaint.textSize = (5 * n).toFloat()
+            val it = zMarks.iterator()
+            while (it.hasNext()) {
+                val t0 = it.next(); val age = time - t0
+                if (age > 2.8f) { it.remove(); continue }
+                textPaint.alpha = ((1f - age / 2.8f) * 230).toInt()
+                c.drawText("z", (px + 12 * face) * n + age * 4f * n, baseY - (26f + age * 6f) * n, textPaint)
+            }
+        }
+    }
+}
