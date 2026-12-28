@@ -114,6 +114,8 @@ internal fun PcCard() {
             owner.lifecycle.addObserver(obs)
             onDispose { owner.lifecycle.removeObserver(obs) }
         }
+        // Поки відкрито меню, папку чи діалог, котик на картці стоїть: вона не перемальовується разом з анімацією поверх
+        LaunchedEffect(catView, CatGate.paused) { if (CatGate.paused) catView?.pause() else catView?.resume() }
         AndroidView(
             factory = { c -> CatView(c).also { it.autoSleepMs = 120_000L; catView = it } },
             update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
@@ -461,3 +463,6 @@ internal object FullMotion : androidx.compose.ui.MotionDurationScale {
 @androidx.compose.runtime.Composable
 internal fun homeInk(): androidx.compose.ui.graphics.Color =
     if (LauncherSettings.theme == "light") androidx.compose.ui.graphics.Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onBackground
+
+/** Ставить котика картки ПК на паузу на час анімацій і діалогів. */
+internal object CatGate { var paused by androidx.compose.runtime.mutableStateOf(false) }

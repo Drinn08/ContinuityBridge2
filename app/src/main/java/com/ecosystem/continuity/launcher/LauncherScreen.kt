@@ -192,6 +192,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else setDrawer(false) }
 
     val desk = rememberDeskMode()
+    val busy by remember { derivedStateOf { drawerPos.value > 0.01f || sheet != null || LauncherSettings.show } }
+    LaunchedEffect(busy) { CatGate.paused = busy }
     // Вертикальний жест на всьому головному: вгору - меню програм, вниз - шторка сповіщень (екран тягнеться з опором)
     val pull = remember { Animatable(0f) }
     val viewConfig = androidx.compose.ui.platform.LocalViewConfiguration.current
