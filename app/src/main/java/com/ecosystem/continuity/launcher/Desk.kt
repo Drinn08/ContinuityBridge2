@@ -310,6 +310,19 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         Pop(panel == "quick", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 64.dp)) { QuickPanel(batteryLevel(context), { expandNotifications(context) }, { panel = "" }, Modifier) }
         if (help) ShortcutSheet(Modifier.align(Alignment.Center))
 
+        // У DeX своя нижня панель, а наш Пуск відкриваємо маленькою кнопкою в куті
+        if (inDex) Box(
+            Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 12.dp).size(44.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f))
+                .pointerInput(Unit) { detectTapGestures(onTap = { panel = ""; startOpen = !startOpen }) },
+            contentAlignment = Alignment.Center
+        ) {
+            val dotInk = MaterialTheme.colorScheme.onSurface
+            Canvas(Modifier.size(22.dp)) {
+                val r = size.minDimension / 12f
+                for (x in 0..2) for (y in 0..2) drawCircle(dotInk, r, Offset(size.width * (0.2f + 0.3f * x), size.height * (0.2f + 0.3f * y)))
+            }
+        }
         if (!inDex) Taskbar(startOpen, { panel = ""; startOpen = !startOpen }, panel, { p -> if (p == "widgets") { startOpen = false; panel = ""; onPickWidget() } else openPanel(p) }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -445,7 +458,7 @@ private fun TaskIcon(app: AppEntry, running: Boolean, onLaunch: (AppEntry) -> Un
 
 @Composable
 private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: List<AppEntry>, seed: String, warmup: Boolean, onLaunch: (AppEntry) -> Unit, onClose: () -> Unit, onFiles: () -> Unit, onWidgets: () -> Unit, modifier: Modifier) {
-    var tf by remember { mutableStateOf(TextFieldValue(seed, TextRange(seed.length))) }
+    var tf by remember(seed) { mutableStateOf(TextFieldValue(seed, TextRange(seed.length))) }
     val query = tf.text
     var sel by remember { mutableStateOf(0) }
     var showAll by remember { mutableStateOf(false) }
