@@ -144,7 +144,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         Bench.request = false
         LauncherSettings.show = false
         scope.launch {
-        val act = context as? android.app.Activity ?: return@LaunchedEffect
+        val act = context as? android.app.Activity ?: return@launch
         val fk = home.items.firstOrNull { it is FolderItem }?.let { (it as FolderItem).key }
         try { runBench(act, { setDrawer(it) },
             if (fk != null) ({ sheet = Sheet.Folder(fk, androidx.compose.ui.geometry.Offset(300f, 400f)) }) else null,
