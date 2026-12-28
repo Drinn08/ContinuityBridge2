@@ -13,6 +13,7 @@ import android.webkit.MimeTypeMap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -264,7 +265,7 @@ internal fun DeskWidget(hub: WidgetHub, id: Int, box: List<Float>, onChange: (Li
         // Смужка перетягування
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().height(20.dp).pointerInput(id) {
-                androidx.compose.foundation.gestures.detectDragGestures(
+                detectDragGestures(
                     onDragEnd = { onChange(cur, true) }, onDragCancel = { onChange(cur, true) }
                 ) { change, drag ->
                     change.consume()
@@ -279,7 +280,7 @@ internal fun DeskWidget(hub: WidgetHub, id: Int, box: List<Float>, onChange: (Li
         // Кут зміни розміру
         Box(
             Modifier.align(Alignment.BottomEnd).size(36.dp).pointerInput(id) {
-                androidx.compose.foundation.gestures.detectDragGestures(
+                detectDragGestures(
                     onDragEnd = { onChange(cur, true) }, onDragCancel = { onChange(cur, true) }
                 ) { change, drag ->
                     change.consume()
