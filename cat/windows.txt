@@ -1,0 +1,13 @@
+  Window #6 Window{74d62b6 u0 com.ecosystem.continuity}:
+    mOwnerUid=10192 showForAllUsers=false package=com.ecosystem.continuity appop=SYSTEM_ALERT_WINDOW
+  Window #10 Window{7618e45 u0 com.ecosystem.continuity/com.ecosystem.continuity.launcher.LauncherActivity}:
+    mOwnerUid=10192 showForAllUsers=false package=com.ecosystem.continuity appop=NONE
+    mBaseLayer=21000 mSubLayer=0    mToken=ActivityRecord{e0d5ce2 u0 com.ecosystem.continuity/.launcher.LauncherActivity t12}
+    mActivityRecord=ActivityRecord{e0d5ce2 u0 com.ecosystem.continuity/.launcher.LauncherActivity t12}
+    WindowStateAnimator{1a1ccbf com.ecosystem.continuity/com.ecosystem.continuity.launcher.LauncherActivity}:
+     topApp=ActivityRecord{e0d5ce2 u0 com.ecosystem.continuity/.launcher.LauncherActivity t12}
+     snapshot=TaskSnapshot{ mId=1798459263312 mCaptureTime=234736191242 mTopActivityComponent=com.ecosystem.continuity/.launcher.LauncherActivity mSnapshot=android.hardware.HardwareBuffer@bed1878 (2048x1280) mColorSpace=sRGB IEC61966-2.1 (id=0, model=RGB) mOrientation=2 mRotation=0 mTaskSize=Point(2560, 1600) mContentInsets=[0,48][0,120] mLetterboxInsets=[0,0][0,0] mIsLowResolution=false mIsRealSnapshot=true mWindowingMode=1 mAppearance=24 mIsTranslucent=true mHasImeSurface=false
+752c1ad ActivityRecordInputSink com.ecosystem.continuity/.launcher.LauncherActivity#252
+ActivityRecord{e0d5ce2 u0 com.ecosystem.continuity/.launcher.LauncherActivity#239
+7618e45 com.ecosystem.continuity/com.ecosystem.continuity.launcher.LauncherActivity#245
+74d62b6 com.ecosystem.continuity#244

@@ -1,0 +1,9 @@
+--------- beginning of main
+12-28 11:59:34.291  4765  4765 D CatPixGesture: down at Offset(1920.0, 1040.0) pos=0.0 drag=false sheet=false
+12-28 11:59:34.396  4765  4765 D CatPixGesture: start delta=Offset(0.0, -322.8)
+12-28 11:59:34.975  4765  4765 D CatPixGesture: release mode=1 total=-774.0 pos=0.48236758
+12-28 11:59:49.220  4765  4765 D CatPixGesture: down at Offset(1280.0, 560.0) pos=1.0 drag=false sheet=false
+12-28 12:00:08.620  4765  4765 D CatPixGesture: down at Offset(1920.0, 400.0) pos=0.0 drag=false sheet=false
+12-28 12:00:08.756  4765  4765 D CatPixGesture: start delta=Offset(0.0, 68.6)
+12-28 12:00:09.075  4765  4765 D CatPixGesture: release mode=2 total=960.0 pos=0.0
+12-28 12:00:24.104  4765  4765 D CatPixGesture: down at Offset(1920.0, 1040.0) pos=0.0 drag=false sheet=false
