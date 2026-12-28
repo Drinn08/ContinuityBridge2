@@ -253,9 +253,11 @@ internal fun AppCell(app: AppEntry, onClick: () -> Unit, onLong: (() -> Unit)?) 
         Modifier.touch(onClick, onLong).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(app.icon, app.label, Modifier.size(56.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(app.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Image(app.icon, app.label, Modifier.size((56 * LauncherSettings.iconScale).dp))
+        if (LauncherSettings.labels) {
+            Spacer(Modifier.height(6.dp))
+            Text(app.label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -388,7 +390,8 @@ internal fun NameDialog(initial: String, onClose: () -> Unit, onDone: (String) -
 @Composable
 internal fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
-    return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val system = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    return system || !LauncherSettings.animations
 }
 
 /** Папка: панель виростає зі значка (0.9/700), згортається назад у нього; фон темніє разом із рухом. */

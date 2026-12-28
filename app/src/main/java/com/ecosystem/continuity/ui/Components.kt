@@ -70,8 +70,8 @@ private val Light = lightColorScheme(
 
 /** Вигляд спільний з острівцем на ПК; світла чи темна тема — як у системі. */
 @Composable
-fun ContinuityTheme(glass: Boolean = true, forceDark: Boolean = false, dynamic: Boolean = false, content: @Composable () -> Unit) {
-    val dark = forceDark || isSystemInDarkTheme()
+fun ContinuityTheme(glass: Boolean = true, forceDark: Boolean = false, dynamic: Boolean = false, forceLight: Boolean = false, content: @Composable () -> Unit) {
+    val dark = !forceLight && (forceDark || isSystemInDarkTheme())
     val context = androidx.compose.ui.platform.LocalContext.current
     // Лаунчер бере кольори зі шпалер (Material You), решта програми має свою схему
     val scheme = when {

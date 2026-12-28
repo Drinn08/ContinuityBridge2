@@ -31,7 +31,9 @@ class LauncherActivity : ComponentActivity() {
         runCatching { com.ecosystem.continuity.overlay.TabletOverlay.sync(applicationContext) }
         LauncherJournal.watchFrames(this)
         setContent {
-            ContinuityTheme(glass = false, forceDark = true, dynamic = true) {
+            LauncherSettings.load(this)
+            val th = LauncherSettings.theme
+            ContinuityTheme(glass = false, forceDark = th == "dark", forceLight = th == "light", dynamic = true) {
                 // Без Surface текст був би чорним за замовчуванням: задаємо колір теми
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalContentColor provides androidx.compose.material3.MaterialTheme.colorScheme.onBackground

@@ -230,7 +230,8 @@ internal fun QuickPanel(battery: Int, onShade: () -> Unit, onClose: () -> Unit, 
                 Pill("Гучність і звук") { panel(Settings.Panel.ACTION_VOLUME) }
             }
             Pill("Bluetooth") { panel(Settings.ACTION_BLUETOOTH_SETTINGS) }
-            Pill("Усі налаштування") { panel(Settings.ACTION_SETTINGS) }
+            Pill("Налаштування CatPix") { onClose(); LauncherSettings.show = true }
+            Pill("Налаштування Android") { panel(Settings.ACTION_SETTINGS) }
         }
     }
 }

@@ -535,7 +535,8 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
             Row(Modifier.clip(RoundedCornerShape(50)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { onFiles() }) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { FolderGlyph(ink, Modifier.size(20.dp)); Text("Файли", fontSize = 13.sp) }
             Row(Modifier.clip(RoundedCornerShape(50)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { onWidgets() }) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { WidgetsGlyph(ink, Modifier.size(20.dp)); Text("Віджети", fontSize = 13.sp) }
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { WidgetsGlyph(ink, Modifier.size(20.dp)); Text("Віджет", fontSize = 13.sp) }
+            Text("⚙  Налаштування", Modifier.clip(RoundedCornerShape(50)).hoverBg().pointerInput(Unit) { detectTapGestures(onTap = { onClose(); LauncherSettings.show = true }) }.padding(horizontal = 14.dp, vertical = 8.dp), fontSize = 13.sp)
         }
     }
 }

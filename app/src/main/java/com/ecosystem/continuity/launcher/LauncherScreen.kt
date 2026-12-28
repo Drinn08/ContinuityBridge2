@@ -299,7 +299,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 }
             } else {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val cols = maxOf(3, (maxWidth / 112.dp).toInt())
+                    val cols = maxOf(3, (maxWidth / (112.dp * LauncherSettings.gridScale)).toInt())
                     val rows = maxOf(1, ((maxHeight - 28.dp) / 104.dp).toInt())
                     val per = cols * rows
                     val pages = maxOf(1, (home.items.size + per - 1) / per)
@@ -496,6 +496,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         }
     }
 
+    if (LauncherSettings.show) SettingsDialog { LauncherSettings.show = false }
+
     sheet?.let { current ->
         val close = { sheet = null }
         when (current) {
@@ -531,6 +533,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                 }
                 Option("Усі програми") { close(); setDrawer(true) }
                 Option("Картки на головному…") { sheet = Sheet.Cards }
+                Option("Налаштування CatPix") { close(); LauncherSettings.show = true }
                 Option(if (desk) "Вимкнути режим стіл" else "Увімкнути режим стіл") { DeskPrefs.set(context, if (desk) "off" else "on"); close() }
                 Option("Режим стіл: автоматично за клавіатурою") { DeskPrefs.set(context, "auto"); close() }
             }
