@@ -169,6 +169,31 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
     var desk by remember { mutableStateOf(prefs.getInt("desk_no", 0)) }
     var onTwo by remember { mutableStateOf(prefs.getString("desk2", "")!!.split("\n").filter { it.isNotEmpty() }.toSet()) }
     var pins by remember { mutableStateOf(loadPins(context) ?: home.dock.toList()) }
+    // Розташування віджетів на столі: id -> x, y, ширина, висота (dp)
+    val screenW = LocalConfiguration.current.screenWidthDp
+    val layout = remember {
+        mutableStateMapOf<Int, List<Float>>().also { m ->
+            prefs.getString("deskw", "")!!.split(";").forEach { r ->
+                val q = r.split(":")
+                if (q.size == 5) q[0].toIntOrNull()?.let { id -> m[id] = q.drop(1).map { it.toFloatOrNull() ?: 0f } }
+            }
+        }
+    }
+    fun saveLayout() { prefs.edit().putString("deskw", layout.entries.joinToString(";") { (k, v) -> "$k:" + v.joinToString(":") }).apply() }
+    val widgetIds = home.widgets.toList()
+    LaunchedEffect(widgetIds) {
+        // Нові віджети стають стовпчиком біля правого краю
+        var y = 16f
+        widgetIds.forEach { id ->
+            val b = layout[id]
+            if (b != null) y = maxOf(y, b[1] + b[3] + 16f)
+            else hub.info(id)?.let { info ->
+                val d = context.resources.displayMetrics.density
+                val w = (info.minWidth / d).coerceIn(180f, 420f); val h = (info.minHeight / d).coerceIn(110f, 300f)
+                layout[id] = listOf(maxOf(120f, screenW - w - 24f), y, w, h); y += h + 16f; saveLayout()
+            }
+        }
+    }
     fun switchDesk(n: Int) { desk = n; selected = null; prefs.edit().putInt("desk_no", n).apply() }
     fun moveIcon(pkg: String) {
         onTwo = if (pkg in onTwo) onTwo - pkg else onTwo + pkg
@@ -213,7 +238,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                 when {
                     // Win+E або Ctrl+E - Файли, Win+W або Ctrl+Shift+W - Віджети, Win+A або Ctrl+Shift+A - Швидкі налаштування
                     (e.isMetaPressed || e.isCtrlPressed) && e.key == Key.E -> { openPanel("files"); true }
-                    (e.isMetaPressed || (e.isCtrlPressed && e.isShiftPressed)) && e.key == Key.W -> { openPanel("widgets"); true }
+                    (e.isMetaPressed || (e.isCtrlPressed && e.isShiftPressed)) && e.key == Key.W -> { panel = ""; startOpen = false; onPickWidget(); true }
                     (e.isMetaPressed || (e.isCtrlPressed && e.isShiftPressed)) && e.key == Key.A -> { openPanel("quick"); true }
                     // Ctrl+1 / Ctrl+2 - робочі столи, Ctrl+Пробіл або клавіша Win - Пуск, Esc - закрити
                     e.isCtrlPressed && e.key == Key.One -> { switchDesk(0); true }
@@ -257,6 +282,14 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
             }
         }
 
+        // Віджети Android на першому столі
+        if (desk == 0) widgetIds.forEach { id ->
+            val b = layout[id] ?: return@forEach
+            key(id) {
+                DeskWidget(hub, id, b, { nb, done -> layout[id] = nb; if (done) saveLayout() }, { hub.delete(id); home.removeWidget(id); layout.remove(id); saveLayout() })
+            }
+        }
+
         // Пуск виїжджає пружиною над панеллю
         val start = remember { Animatable(0f) }
         LaunchedEffect(startOpen) { withContext(FullMotion) { start.animateTo(if (startOpen) 1f else 0f, if (startOpen) Motion.quickIn else Motion.quickOut) } }
@@ -264,7 +297,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         var warm by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(1200); warm = false }
         if (start.value > 0.01f || warm) {
-            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, warm && !startOpen, ::launch, { startOpen = false }, { openPanel("files") }, { openPanel("widgets") },
+            StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, warm && !startOpen, ::launch, { startOpen = false }, { openPanel("files") }, { startOpen = false; onPickWidget() },
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer {
                     alpha = start.value.coerceIn(0f, 1f); translationY = (1f - start.value) * 40.dp.toPx()
                     val s = 0.96f + 0.04f * start.value; scaleX = s; scaleY = s
@@ -276,7 +309,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         Pop(panel == "quick", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 64.dp)) { QuickPanel(batteryLevel(context), { expandNotifications(context) }, { panel = "" }, Modifier) }
         if (help) ShortcutSheet(Modifier.align(Alignment.Center))
 
-        Taskbar(startOpen, { panel = ""; startOpen = !startOpen }, panel, ::openPanel, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
+        Taskbar(startOpen, { panel = ""; startOpen = !startOpen }, panel, { p -> if (p == "widgets") { startOpen = false; panel = ""; onPickWidget() } else openPanel(p) }, pinned, running, ::launch, ::togglePin, desk, ::switchDesk, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -361,7 +394,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
                 verticalAlignment = Alignment.CenterVertically
             ) { Text(if (LocalConfiguration.current.screenWidthDp >= 1000) "Пошук" else "🔍", fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             TaskButton(panel == "files", "Файли (Win+E)", { onPanel("files") }) { FolderGlyph(ink) }
-            TaskButton(panel == "widgets", "Віджети (Win+W)", { onPanel("widgets") }) { WidgetsGlyph(ink) }
+            TaskButton(panel == "widgets", "Додати віджет (Win+W)", { onPanel("widgets") }) { WidgetsGlyph(ink) }
             Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
             pinned.forEach { app -> TaskIcon(app, false, onLaunch, onPin, pinned = true) }
             if (running.isNotEmpty()) Box(Modifier.width(1.dp).height(24.dp).background(ink.copy(alpha = 0.25f)))
@@ -511,7 +544,7 @@ private fun StartMenu(apps: List<AppEntry>, pinned: List<AppEntry>, recents: Lis
 private fun ShortcutSheet(modifier: Modifier) {
     val rows = listOf(
         "Win або Ctrl+Пробіл" to "Пуск", "Просто писати" to "Пошук програми", "Стрілки, Enter" to "Вибрати й відкрити значок",
-        "Ctrl+1, Ctrl+2" to "Робочі столи", "Win+E або Ctrl+E" to "Файли", "Win+W" to "Віджети", "Win+A" to "Швидкі налаштування", "Alt+Tab" to "Попередня програма з CatPix", "Правий клік" to "Меню значка",
+        "Ctrl+1, Ctrl+2" to "Робочі столи", "Win+E або Ctrl+E" to "Файли", "Win+W" to "Додати віджет", "Win+A" to "Швидкі налаштування", "Alt+Tab" to "Попередня програма з CatPix", "Правий клік" to "Меню значка",
         "Утримання значка" to "На інший стіл", "F1 або Ctrl+/" to "Ця пам'ятка", "Esc" to "Закрити",
     )
     Column(modifier.width(460.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f)).padding(24.dp)

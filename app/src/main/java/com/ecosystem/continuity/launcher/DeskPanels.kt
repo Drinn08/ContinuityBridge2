@@ -234,3 +234,59 @@ internal fun QuickPanel(battery: Int, onShade: () -> Unit, onClose: () -> Unit, 
         }
     }
 }
+
+// ---------- Віджети прямо на столі ----------
+
+/**
+ * Справжній віджет Android на робочому столі. Тягнеться за смужку зверху, розмір міняється кутом, × прибирає.
+ * Розташування (dp) лежить у layout: x, y, ширина, висота.
+ */
+@Composable
+internal fun DeskWidget(hub: WidgetHub, id: Int, box: List<Float>, onChange: (List<Float>, Boolean) -> Unit, onGone: () -> Unit) {
+    val context = LocalContext.current
+    val info = remember(id) { hub.info(id) }
+    if (info == null) { LaunchedEffect(id) { onGone() }; return }
+    val density = context.resources.displayMetrics.density
+    val cur by rememberUpdatedState(box)
+    val (x, y, w, h) = box
+    Box(
+        Modifier.offset { androidx.compose.ui.unit.IntOffset((x * density).toInt(), (y * density).toInt()) }
+            .size(w.dp, h.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.35f))
+    ) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c -> runCatching { hub.host.createView(c, id, info) }.getOrElse { android.view.View(c) } },
+            update = { v ->
+                (v as? android.appwidget.AppWidgetHostView)?.updateAppWidgetSize(android.os.Bundle(), w.toInt(), h.toInt(), w.toInt(), h.toInt())
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        // Смужка перетягування
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(20.dp).pointerInput(id) {
+                androidx.compose.foundation.gestures.detectDragGestures(
+                    onDragEnd = { onChange(cur, true) }, onDragCancel = { onChange(cur, true) }
+                ) { change, drag ->
+                    change.consume()
+                    val b = cur
+                    onChange(listOf(b[0] + drag.x / density, b[1] + drag.y / density, b[2], b[3]), false)
+                }
+            },
+            contentAlignment = Alignment.TopCenter
+        ) { Box(Modifier.padding(top = 6.dp).size(width = 44.dp, height = 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f))) }
+        Text("×", Modifier.align(Alignment.TopEnd).padding(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f))
+            .clickable(onClick = onGone).padding(horizontal = 9.dp, vertical = 1.dp), fontSize = 15.sp, color = Color.White)
+        // Кут зміни розміру
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(36.dp).pointerInput(id) {
+                androidx.compose.foundation.gestures.detectDragGestures(
+                    onDragEnd = { onChange(cur, true) }, onDragCancel = { onChange(cur, true) }
+                ) { change, drag ->
+                    change.consume()
+                    val b = cur
+                    onChange(listOf(b[0], b[1], (b[2] + drag.x / density).coerceIn(120f, 900f), (b[3] + drag.y / density).coerceIn(90f, 700f)), false)
+                }
+            },
+            contentAlignment = Alignment.BottomEnd
+        ) { Text("◢", Modifier.padding(end = 6.dp, bottom = 2.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)) }
+    }
+}
