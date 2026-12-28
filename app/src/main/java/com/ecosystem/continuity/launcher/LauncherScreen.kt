@@ -206,6 +206,17 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     BackHandler(enabled = sheet != null || drawer) { if (sheet != null) sheet = null else setDrawer(false) }
 
     val desk = rememberDeskMode()
+    val deskNow by androidx.compose.runtime.rememberUpdatedState(desk && LauncherSettings.hideSamsungBar)
+    val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifeOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && deskNow) SamsungBar.hide(context)
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) SamsungBar.restore(context)
+        }
+        lifeOwner.lifecycle.addObserver(obs)
+        onDispose { lifeOwner.lifecycle.removeObserver(obs); SamsungBar.restore(context) }
+    }
+    LaunchedEffect(desk, LauncherSettings.hideSamsungBar) { if (desk && LauncherSettings.hideSamsungBar) SamsungBar.hide(context) else SamsungBar.restore(context) }
     val busy by remember { derivedStateOf { drawerPos.value > 0.01f || sheet != null || LauncherSettings.show } }
     // Котик оживає лише через 0,4 с після закриття меню: його кадри не потрапляють у кінець анімації
     var homeStill by remember { mutableStateOf(false) }

@@ -34,6 +34,7 @@ internal object LauncherSettings {
     var gridScale by mutableStateOf(1f)       // ширина клітинки сітки: 0.85 щільна / 1 / 1.2 вільна
     var labels by mutableStateOf(true)
     var animations by mutableStateOf(true)
+    var hideSamsungBar by mutableStateOf(true)
     var show by mutableStateOf(false)         // діалог налаштувань відкритий
     private var loaded = false
 
@@ -45,12 +46,12 @@ internal object LauncherSettings {
         val p = prefs(c)
         theme = p.getString("ui_theme", "dark") ?: "dark"
         iconScale = p.getFloat("ui_icon", 1f); gridScale = p.getFloat("ui_grid", 1f)
-        labels = p.getBoolean("ui_labels", true); animations = p.getBoolean("ui_anim", true)
+        labels = p.getBoolean("ui_labels", true); animations = p.getBoolean("ui_anim", true); hideSamsungBar = p.getBoolean("ui_hidebar", true)
     }
 
     fun save(c: Context) {
         prefs(c).edit().putString("ui_theme", theme).putFloat("ui_icon", iconScale).putFloat("ui_grid", gridScale)
-            .putBoolean("ui_labels", labels).putBoolean("ui_anim", animations).apply()
+            .putBoolean("ui_labels", labels).putBoolean("ui_anim", animations).putBoolean("ui_hidebar", hideSamsungBar).apply()
     }
 
     /** Резервна копія розкладки й налаштувань у теку програми (її видно в «Файли» → Android/data). */
@@ -149,6 +150,7 @@ internal fun SettingsDialog(onClose: () -> Unit) {
                     context.getSharedPreferences("launcher", Context.MODE_PRIVATE).edit().remove("desk_pins").remove("deskw").apply(); note = "Скинуто, відкрий стіл знову"
                 }
 
+                Toggle("Ховати нижню панель Samsung у режимі столу", LauncherSettings.hideSamsungBar) { LauncherSettings.hideSamsungBar = it; LauncherSettings.save(context) }
                 Section("КОТИК")
                 Toggle("Острівець із котиком поверх програм", cat) { cat = it; TabletOverlay.setEnabled(context, it) }
 
