@@ -423,6 +423,7 @@ internal fun FolderOverlay(
     ) {
         Column(
             Modifier.graphicsLayer {
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                 val p = s.value
                 val k = 0.25f + 0.75f * p
                 scaleX = k; scaleY = k

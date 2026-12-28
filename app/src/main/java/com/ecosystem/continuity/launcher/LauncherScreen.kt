@@ -480,6 +480,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             // Лише зсув: прозорість усього шару змушувала б малювати сотні значків через окремий буфер
             translationY = (1f - drawerPos.value) * size.height
+            // Меню малюється в буфер один раз, під час руху рухається готова картинка: відеочіп планшета не перемальовує сотні значків щокадру
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
         }) {
             Drawer(
                 apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
