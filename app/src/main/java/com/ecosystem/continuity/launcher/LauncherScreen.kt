@@ -502,7 +502,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             // Лише зсув: прозорість усього шару змушувала б малювати сотні значків через окремий буфер
             translationY = (1f - drawerPos.value) * size.height
             // Меню малюється в буфер один раз, під час руху рухається готова картинка: відеочіп планшета не перемальовує сотні значків щокадру
-            compositingStrategy = if (Bench.noBuffer || drawerTarget == 0f) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            compositingStrategy = if (Bench.noBuffer) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Auto
         }) {
             Drawer(
                 apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
