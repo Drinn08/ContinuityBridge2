@@ -165,6 +165,10 @@ internal fun SettingsDialog(onClose: () -> Unit) {
                     runCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
 
+                Section("ТЕСТ ПЛАВНОСТІ")
+                Action(if (Bench.running) "Іде вимірювання, не чіпай екран" else "Запустити тест плавності", "Сам відкриє й закриє меню й папку у 5 варіантах, ~1 хвилина") { if (!Bench.running) Bench.request = true }
+                Bench.lines.forEach { Text(it, Modifier.padding(vertical = 2.dp), fontSize = 12.sp) }
+
                 Section("РЕЗЕРВНА КОПІЯ")
                 Action("Зберегти розкладку й налаштування", "Файл catpix-backup.json у теці програми") { note = if (LauncherSettings.backup(context)) "Збережено" else "Не вдалося зберегти" }
                 Action("Відновити з копії", "Лаунчер перезапуститься") {

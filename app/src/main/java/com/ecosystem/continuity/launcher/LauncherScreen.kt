@@ -139,6 +139,17 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         glide(if (projected > border) 1f else 0f, -v / screenH, false)
     }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    LaunchedEffect(Bench.request) {
+        if (!Bench.request) return@LaunchedEffect
+        Bench.request = false
+        LauncherSettings.show = false
+        val act = context as? android.app.Activity ?: return@LaunchedEffect
+        val fk = home.items.firstOrNull { it is FolderItem }?.let { (it as FolderItem).key }
+        runBench(act, { setDrawer(it) },
+            if (fk != null) ({ sheet = Sheet.Folder(fk, androidx.compose.ui.geometry.Offset(300f, 400f)) }) else null,
+            { sheet = null })
+        LauncherSettings.show = true
+    }
     // Перетягування значків: що тягнемо, де палець (у координатах вікна), чи справді зсунулись, межі комірок
     var dragItem by remember { mutableStateOf<Item?>(null) }
     var dragPos by remember { mutableStateOf(Offset.Zero) }
@@ -265,13 +276,13 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
     Box(
         Modifier.fillMaxSize()
             // Легке затемнення шпалер, щоб білий текст читався на будь-яких
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f))))
+            .then(if (Bench.noScrim) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(scrimC.copy(alpha = 0.6f), scrimC.copy(alpha = 0.2f), scrimC.copy(alpha = 0.5f)))))
             .onSizeChanged { screenH = it.height.toFloat().coerceAtLeast(1f) }
             .then(rootGesture)
             .statusBarsPadding().navigationBarsPadding()
     ) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
-        if (!desk) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Column(
+        if (!desk && !Bench.hideHome) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Column(
             Modifier.fillMaxSize()
                 // Смик вниз по головному тягне екран услід за пальцем і відкриває шторку сповіщень
                                 .graphicsLayer {
@@ -488,7 +499,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             // Лише зсув: прозорість усього шару змушувала б малювати сотні значків через окремий буфер
             translationY = (1f - drawerPos.value) * size.height
             // Меню малюється в буфер один раз, під час руху рухається готова картинка: відеочіп планшета не перемальовує сотні значків щокадру
-            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            compositingStrategy = if (Bench.noBuffer) androidx.compose.ui.graphics.CompositingStrategy.Auto else androidx.compose.ui.graphics.CompositingStrategy.Offscreen
         }) {
             Drawer(
                 apps, onClose = { setDrawer(false) }, onLong = { sheet = Sheet.DrawerApp(it.pkg) },
