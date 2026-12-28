@@ -25,7 +25,8 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Зверху завжди затемнені шпалери: значки рядка стану світлі, щоб час і дата читалися
+        enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         hub = WidgetHub(this)
         // Острівець із котиком живе у процесі програми: на планшеті, де CatPix головний екран, його запускаємо звідси
         runCatching { com.ecosystem.continuity.overlay.TabletOverlay.sync(applicationContext) }
