@@ -221,7 +221,7 @@ class PixelCat(
         x = islandX; up = islandUp; alpha = 0f
         val side = if (Random.nextBoolean()) 1 else -1
         val land = (islandX + side * (30f + Random.nextFloat() * 25f)).coerceIn(12f, worldW - 12f)
-        queue.add(hop(land, 0f, 1, 0, 9, 0.9f, 10f))
+        queue.add(hop(land, 0f, 1, 0, 9, 0.9f, 3f))
         when (kind) {
             0 -> groom()
             1 -> yarn()
