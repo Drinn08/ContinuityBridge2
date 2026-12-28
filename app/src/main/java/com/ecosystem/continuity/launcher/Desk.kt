@@ -379,6 +379,7 @@ private fun Taskbar(startOpen: Boolean, onStart: () -> Unit, panel: String, onPa
             }
             Row(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).hoverBg(panel == "quick").pointerInput(Unit) { detectTapGestures(onTap = { onPanel("quick") }) }.padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("📶  🔊", fontSize = 14.sp)
             Text(if (pcReady) "ПК" else "ПК —", fontSize = 12.sp, color = if (pcReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
             phone?.let { Text("Тел. ${it.second}%", fontSize = 12.sp) }
             if (battery >= 0) Text("Планшет $battery%", fontSize = 12.sp)

@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.window.Dialog
 import com.ecosystem.continuity.MainActivity
 import com.ecosystem.continuity.overlay.CatView
@@ -498,7 +500,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         val close = { sheet = null }
         when (current) {
             is Sheet.PickWidget -> {
-                val providers = remember { hub.providers() }
+                val providers = remember { hub.providers().distinctBy { "${it.loadLabel(context.packageManager)}|${it.minWidth}x${it.minHeight}" } }
                 Dialog(onDismissRequest = close) {
                     Column(Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 12.dp)) {
                         Text("Віджет", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -506,11 +508,15 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                             items(providers.size) { i ->
                                 val info = providers[i]
                                 val pm = context.packageManager
-                                Text(
-                                    "${info.loadLabel(pm)}",
-                                    Modifier.fillMaxWidth().clickable { close(); startWidget(info) }.padding(horizontal = 24.dp, vertical = 12.dp),
-                                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
+                                val iconPic = remember(info) { runCatching { info.loadIcon(context, 0)?.toBitmap(96, 96)?.asImageBitmap() }.getOrNull() }
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { close(); startWidget(info) }.padding(horizontal = 24.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    iconPic?.let { Image(it, null, Modifier.size(36.dp)) }
+                                    Text("${info.loadLabel(pm)}", Modifier.weight(1f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${(info.minWidth / context.resources.displayMetrics.density).toInt()}×${(info.minHeight / context.resources.displayMetrics.density).toInt()}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
