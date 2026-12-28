@@ -218,9 +218,14 @@ class CatView(context: Context) : View(context) {
     fun coatName() = coat.name
 
     fun become(name: String) {
-        coat = coats.firstOrNull { it.name == name } ?: coats[0]
+        val next = coats.firstOrNull { it.name == name } ?: coats[0]
+        // Compose викликає це при кожній перекомпозиції: перемальовуємо лише коли шубка справді змінилась
+        if (next === coat && drawnOnce) return
+        coat = next
+        drawnOnce = true
         invalidate()
     }
+    private var drawnOnce = false
 
     private val moves get() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 
