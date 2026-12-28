@@ -12,8 +12,8 @@ android {
         applicationId = "com.ecosystem.continuity"
         minSdk = 29
         targetSdk = 34
-        versionCode = 46
-        versionName = "1.45"
+        versionCode = 47
+        versionName = "1.46"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -269,7 +269,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 56.dp)) {
             val r = maxOf(1, ((maxHeight - 24.dp) / 100.dp).toInt())
             SideEffect { rows = r }
-            Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Row(Modifier.padding(start = 12.dp, top = 12.dp)) {
                 shown.chunked(r).forEach { col ->
                     Column {
                         col.forEach { app ->
@@ -279,7 +279,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
                         }
                     }
                 }
-            }
+            } }
         }
 
         // Віджети Android на першому столі
@@ -298,7 +298,7 @@ internal fun DeskScreen(apps: List<AppEntry>, byPkg: Map<String, AppEntry>, home
         LaunchedEffect(Unit) { delay(1200); warm = false }
         if (start.value > 0.01f || warm) {
             StartMenu(apps, pinned.ifEmpty { icons.take(12) }, recents.mapNotNull { byPkg[it] }, seed, warm && !startOpen, ::launch, { startOpen = false }, { openPanel("files") }, { startOpen = false; onPickWidget() },
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).graphicsLayer {
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).imePadding().graphicsLayer {
                     alpha = start.value.coerceIn(0f, 1f); translationY = (1f - start.value) * 40.dp.toPx()
                     val s = 0.96f + 0.04f * start.value; scaleX = s; scaleY = s
                 })

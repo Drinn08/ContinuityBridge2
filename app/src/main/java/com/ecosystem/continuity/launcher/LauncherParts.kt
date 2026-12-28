@@ -456,3 +456,8 @@ internal fun expandNotifications(context: android.content.Context) {
 internal object FullMotion : androidx.compose.ui.MotionDurationScale {
     override val scaleFactor: Float get() = 1f
 }
+
+/** Колір тексту просто на шпалерах: у світлій темі шпалери лишаються темними, тому текст білий; у меню й діалогах колір із теми. */
+@androidx.compose.runtime.Composable
+internal fun homeInk(): androidx.compose.ui.graphics.Color =
+    if (LauncherSettings.theme == "light") androidx.compose.ui.graphics.Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onBackground

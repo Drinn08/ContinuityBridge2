@@ -264,7 +264,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
             .statusBarsPadding().navigationBarsPadding()
     ) {
         // Зверху посередині сидить острівець: картку опускаємо під нього
-        if (!desk) Column(
+        if (!desk) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Column(
             Modifier.fillMaxSize()
                 // Смик вниз по головному тягне екран услід за пальцем і відкриває шторку сповіщень
                 .graphicsLayer { translationY = pull.value }
@@ -470,7 +470,7 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
                     ) { Text("Віджет", fontSize = 14.sp, fontWeight = FontWeight.Medium) }
                 }
             }
-        }
+        } }
 
         DeskLayer(desk) { DeskScreen(apps, byPkg, home, hub, onPickWidget = { sheet = Sheet.PickWidget }, onContext = { sheet = Sheet.HomeMenu }) }
 
