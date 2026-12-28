@@ -101,6 +101,11 @@ internal fun PcCard() {
         // Поки CatPix не на екрані, котик не малює
         var catView by remember { mutableStateOf<CatView?>(null) }
         val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        // Сповіщення чи дзвінок будять сплячого котика
+        LaunchedEffect(catView) {
+            launch { com.ecosystem.continuity.services.NotificationBridge.lastNote.collect { catView?.rouse() } }
+            launch { com.ecosystem.continuity.services.NotificationBridge.callFlow.collect { catView?.rouse() } }
+        }
         DisposableEffect(owner, catView) {
             val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
                 if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) catView?.pause()
@@ -110,7 +115,7 @@ internal fun PcCard() {
             onDispose { owner.lifecycle.removeObserver(obs) }
         }
         AndroidView(
-            factory = { c -> CatView(c).also { catView = it } },
+            factory = { c -> CatView(c).also { it.autoSleepMs = 120_000L; catView = it } },
             update = { it.become(coat); it.mood = if (ready && !saving) CatView.Mood.CALM else CatView.Mood.SLEEP },
             // Дотик до котика міняє шубку; те саме бачать острівець і годинник планшета
             modifier = Modifier.size(if (ready) 64.dp else 44.dp).clickable {
