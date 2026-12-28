@@ -34,7 +34,7 @@ internal object LauncherSettings {
     var gridScale by mutableStateOf(1f)       // ширина клітинки сітки: 0.85 щільна / 1 / 1.2 вільна
     var labels by mutableStateOf(true)
     var animations by mutableStateOf(true)
-    var hideSamsungBar by mutableStateOf(true)
+    var hideSamsungBar by mutableStateOf(false)
     var show by mutableStateOf(false)         // діалог налаштувань відкритий
     private var loaded = false
 
@@ -46,7 +46,7 @@ internal object LauncherSettings {
         val p = prefs(c)
         theme = p.getString("ui_theme", "dark") ?: "dark"
         iconScale = p.getFloat("ui_icon", 1f); gridScale = p.getFloat("ui_grid", 1f)
-        labels = p.getBoolean("ui_labels", true); animations = p.getBoolean("ui_anim", true); hideSamsungBar = p.getBoolean("ui_hidebar", true)
+        labels = p.getBoolean("ui_labels", true); animations = p.getBoolean("ui_anim", true); hideSamsungBar = p.getBoolean("ui_hidebar", false)
     }
 
     fun save(c: Context) {
