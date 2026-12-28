@@ -274,10 +274,8 @@ fun LauncherScreen(packagesTick: Int, homePresses: Int, hub: WidgetHub) {
         if (!desk) androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides homeInk()) { Column(
             Modifier.fillMaxSize()
                 // Смик вниз по головному тягне екран услід за пальцем і відкриває шторку сповіщень
-                // Поки меню чи папка рухаються, головний екран малюється в буфер один раз, а не щокадру
-                .graphicsLayer {
+                                .graphicsLayer {
                     translationY = pull.value
-                    compositingStrategy = if (homeStill) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
                 }
                 .padding(start = 32.dp, end = 32.dp, top = 64.dp, bottom = 20.dp)
         ) {
