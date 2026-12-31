@@ -19,7 +19,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
       - name: Pack universal (Intel + Apple Silicon)
-        run: npx electron-packager . "Cat Island" --platform=darwin --arch=universal --out=dist --overwrite --ignore='^/dist' --ignore='^/README' --app-bundle-id=com.catisland.app --no-prune
+        run: npx electron-packager . "Cat Island" --platform=darwin --arch=universal --out=dist --overwrite --ignore='^/dist' --ignore='^/README' --app-bundle-id=com.catisland.app
       - name: Ad-hoc sign (без платного акаунта Apple)
         run: |
           codesign --force --deep -s - "dist/Cat Island-darwin-universal/Cat Island.app"
