@@ -137,8 +137,12 @@ class PcConnection(
         pairingAnswer?.complete(accepted)
     }
 
+    /** Канал для потоку звуку, доки є зв'язок з ПК; null, якщо його немає. */
+    fun audioChannel(): PcChannel? = ready
+
     fun lockPc() = send { it.write(PcMessage(PcMessageType.LOCK)) }
 
+    fun tabletInput() = send { it.write(PcMessage(PcMessageType.TABLET_INPUT)) }
     fun setScale(percent: Int) = send { it.write(PcMessage(PcMessageType.SET_SCALE, size = percent.toLong())) }
 
     fun sendClipboard(text: String) = send {
@@ -511,6 +515,9 @@ class PcConnection(
                     runSession(channel)
                 }
             } catch (e: DeniedException) {
+                // Відмова на AUTH остаточна: ПК із перевіреним сертифікатом не знає нашого токена.
+                // Тимчасова відмова буває лише під час додавання (addPc), там ключ не чіпаємо
+                PeerLink.clear(context)
                 PcBridge.problem.value = PcProblem.NOT_PAIRED
                 show("${pc.name} більше не знає цей телефон. Додайте його знову")
                 return
@@ -734,6 +741,14 @@ class PcConnection(
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("Continuity Bridge", message.text))
                 PcBridge.transfer.value = "Отримано буфер з комп'ютера"
+            }
+            // ПК знайомить пристрої для прямого каналу
+            PcMessageType.PEER_INFO -> PeerInfo.parse(message.text)?.let { info ->
+                PeerLink.configure(info) { store.load() != null }
+            }
+            PcMessageType.PHONE_STATE -> message.text.split("|").let { p ->
+                val pct = p.getOrNull(1)?.toIntOrNull()
+                if (p.size >= 3 && pct != null) PcBridge.phone.value = Triple(p[0], pct, p[2] == "CHARGING")
             }
             PcMessageType.OPEN -> NotificationBridge.open(message.key)
             PcMessageType.DISMISS -> NotificationBridge.dismiss(message.key)

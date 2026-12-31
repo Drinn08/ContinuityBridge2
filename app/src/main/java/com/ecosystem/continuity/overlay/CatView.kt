@@ -97,8 +97,47 @@ class CatView(context: Context) : View(context) {
     private class Mark(val sign: String, val color: Int, val t0: Long, val x: Float, val top: Float)
 
     private val handler = Handler(Looper.getMainLooper())
-    private val unit = resources.displayMetrics.density * 0.85f
+    private var unit = resources.displayMetrics.density * 0.85f
+
+    /** Збільшення котика (на екрані поверх програм він більший, щоб його було видно) */
+    fun grow(k: Float) { unit = resources.displayMetrics.density * 0.85f * k; requestLayout(); invalidate() }
+
+    /** Пауза між діями: на картці ПК і на екрані поверх програм котик заклопотаніший, ніж на острівці */
+    var busyEvery = 6000L to 9000L
     private var coat = coats[0]
+    /** Скільки тиші (без дотиків до екрана) потрібно, щоб котик позіхнув і заснув нерухомим кадром; 0 - ніколи */
+    var autoSleepMs = 0L
+    private var lastTouch = SystemClock.uptimeMillis()
+    private var dozing = false
+    private var dozeAt = 0L
+    private val asleep: Boolean get() = mood == Mood.SLEEP || dozing
+    private var hooked: android.view.Window? = null
+
+    /** Сповіщення чи дзвінок: котик прокидається */
+    fun rouse() = touched()
+
+    /** Будь-який дотик до вікна програми будить котика й збиває відлік тиші */
+    private fun touched() {
+        lastTouch = SystemClock.uptimeMillis()
+        dozeAt = 0L
+        if (dozing) { dozing = false; pose(lastTouch); wake() }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (autoSleepMs <= 0L) return
+        var c = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val w = (c as? android.app.Activity)?.window ?: return
+        val orig = w.callback ?: return
+        hooked = w
+        w.callback = object : android.view.Window.Callback by orig {
+            override fun dispatchTouchEvent(e: android.view.MotionEvent?): Boolean { touched(); return orig.dispatchTouchEvent(e) }
+        }
+        hookedOrig = orig
+    }
+    private var hookedOrig: android.view.Window.Callback? = null
+
     var mood = Mood.CALM
         set(v) {
             if (v == field) return
@@ -176,10 +215,17 @@ class CatView(context: Context) : View(context) {
         setMeasuredDimension((UNITS_W * unit).toInt(), (UNITS_H * unit).toInt())
     }
 
+    fun coatName() = coat.name
+
     fun become(name: String) {
-        coat = coats.firstOrNull { it.name == name } ?: coats[0]
+        val next = coats.firstOrNull { it.name == name } ?: coats[0]
+        // Compose викликає це при кожній перекомпозиції: перемальовуємо лише коли шубка справді змінилась
+        if (next === coat && drawnOnce) return
+        coat = next
+        drawnOnce = true
         invalidate()
     }
+    private var drawnOnce = false
 
     private val moves get() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 
@@ -188,6 +234,8 @@ class CatView(context: Context) : View(context) {
         if (!paused) return
         paused = false
         val now = SystemClock.uptimeMillis()
+        lastTouch = now; dozeAt = 0L
+        if (dozing) { dozing = false; pose(now) }
         if (nextBlink == 0L) { nextBlink = now + 2000; nextAct = now + 2500; nextGlance = now + 1500 }
         wake()
     }
@@ -195,11 +243,12 @@ class CatView(context: Context) : View(context) {
     fun pause() {
         paused = true
         handler.removeCallbacks(ticker)
+        android.view.Choreographer.getInstance().removeFrameCallback(frameCb)
     }
 
     /** Щось прийшло: вуха вгору й маленький стрибок */
     fun perk() {
-        if (mood == Mood.SLEEP || !moves) return
+        if (asleep || !moves) return
         val now = SystemClock.uptimeMillis()
         hopY.play(now, 0.5, 0.0, -6.0, 0.0, -1.5, 0.0)
         sqY.play(now, 0.5, 0.9, 1.06, 0.92, 1.0)
@@ -210,11 +259,26 @@ class CatView(context: Context) : View(context) {
         wake()
     }
 
+    /** Іде чи біжить: нахил уздовж руху, вуха назад, тіло трохи витягується, хвіст махнув; вага йде з підскоками вікна */
+    fun stride(dir: Int) {
+        if (asleep || !moves) return
+        val now = SystemClock.uptimeMillis()
+        tilt.play(now, 1.4, 0.0, 6.0 * dir, 6.0 * dir, 0.0)
+        turn.play(now, 1.4, 0.0, 10.0 * dir, 10.0 * dir, 0.0)
+        earL.play(now, 1.4, 0.0, -9.0, -9.0, 0.0)
+        earR.play(now, 1.4, 0.0, 9.0, 9.0, 0.0)
+        sqX.play(now, 1.4, 1.0, 1.06, 1.06, 1.0)
+        sqY.play(now, 1.4, 1.0, 0.95, 0.95, 1.0)
+        swish(now, 1)
+        wake()
+    }
+
     /** Котика гладять: мружиться й пускає сердечка */
     fun pet() {
         val now = SystemClock.uptimeMillis()
         pettedUntil = now + 1800
         alertUntil = now + 3000
+        touched()
         if (mood == Mood.SLEEP) mood = Mood.CALM
         wake()
     }
@@ -225,24 +289,39 @@ class CatView(context: Context) : View(context) {
     private fun wake() {
         if (paused) return
         handler.removeCallbacks(ticker)
+        android.view.Choreographer.getInstance().removeFrameCallback(frameCb)
         handler.post(ticker)
     }
 
-    private fun busy(now: Long) = all.any { it.busy } || marks.isNotEmpty() || now < blinkUntil || now < shutUntil ||
+    // Значення, що закінчили рух, але не малюються (як лапа при вимкненій прозорості), самі не скидаються: скидаємо тут,
+    // інакше котик вічно «зайнятий» і малює 30 кадрів на секунду
+    private fun busy(now: Long): Boolean { all.forEach { it.get(now) }; return busyNow(now) }
+    private fun busyNow(now: Long) = all.any { it.busy } || marks.isNotEmpty() || now < blinkUntil || now < shutUntil ||
         now < pettedUntil || abs(goalX - aimX) > 0.03 || abs(goalY - aimY) > 0.03
+
+    private var lastTick = 0L
+    private val frameCb = android.view.Choreographer.FrameCallback { tick() }
 
     private fun tick() {
         if (paused) return
         val now = SystemClock.uptimeMillis()
+        // Поки котик рухається, кадри йдуть у такт екрана, але не частіше ~30 к/с: інтервали рівні, а не 32-57 мс від таймера
+        if (lastTick != 0L && now - lastTick < 28L) { android.view.Choreographer.getInstance().postFrameCallback(frameCb); return }
+        lastTick = now
         live(now)
         invalidate()
-        val delay = if (busy(now)) 33L
-        else (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L)
-        handler.postDelayed(ticker, delay)
+        val moving = busy(now)
+        if (dozing && !moving) return      // заснув: нерухомий кадр, нічого не малюємо до дотику
+        if (moving) android.view.Choreographer.getInstance().postFrameCallback(frameCb)
+        else handler.postDelayed(ticker, (minOf(nextBlink, nextAct, nextGlance) - now).coerceIn(33L, 4000L))
     }
 
     private fun live(now: Long) {
-        if (mood == Mood.SLEEP) {                    // спить: зрідка пливе "z"
+        if (autoSleepMs > 0L && !dozing && mood != Mood.SLEEP && now - lastTouch > autoSleepMs) {
+            if (dozeAt == 0L) { dozeAt = now + 1800; if (moves) act(now, 5) }      // позіхає
+            else if (now > dozeAt) { dozing = true; dozeAt = 0L; pose(now) }       // і лягає
+        }
+        if (asleep) {                                // спить: зрідка пливе "z"
             if (now < nextAct) return
             nextAct = now + 7000
             if (moves) {
@@ -253,7 +332,7 @@ class CatView(context: Context) : View(context) {
         }
         val petted = now < pettedUntil
         if (now > nextGlance) {                      // дивиться то туди, то сюди
-            nextGlance = now + 2500 + Random.nextLong(5000)
+            nextGlance = now + 4500 + Random.nextLong(7000)
             goalX = Random.nextDouble(-0.9, 0.9)
             goalY = Random.nextDouble(-0.4, 0.5)
         }
@@ -272,13 +351,19 @@ class CatView(context: Context) : View(context) {
         }
         if (now > nextBlink) { blinkUntil = now + 130; nextBlink = now + 2000 + Random.nextLong(4000) }
         if (petted || now < nextAct) return
-        if (moves) act(now, if (now < alertUntil) 0 else Random.nextInt(1, 7))
-        nextAct = now + 6000 + Random.nextLong(9000)
+        if (moves) {
+            // Без повторів поспіль: нова дія завжди інша, ніж дві останні
+            var pick = if (now < alertUntil) 0 else Random.nextInt(1, 12)
+            while (pick != 0 && (pick == lastAct || pick == prevAct)) pick = Random.nextInt(1, 12)
+            prevAct = lastAct; lastAct = pick
+            act(now, pick)
+        }
+        nextAct = now + busyEvery.first + Random.nextLong(busyEvery.second)
     }
 
     private fun pose(now: Long) {
         listOf(t2x, t2y, t3x, t3y, tilt, sink).forEach { it.stop() }
-        val asleep = mood == Mood.SLEEP
+        val asleep = this.asleep
         t2x.rest = 37.0; t2y.rest = 29.0; t3x.rest = 42.0; t3y.rest = 24.0
         tilt.rest = 0.0
         sink.ease(now, if (asleep) 9.0 else 0.0, if (asleep) 0.9 else 0.35)
@@ -324,6 +409,39 @@ class CatView(context: Context) : View(context) {
                 sqY.play(now, 1.3, 1.0, 0.86, 0.86, 1.07, 1.0)
                 swish(now, 1)
             }
+            7 -> {                                   // ганяється за власним хвостом
+                turn.play(now, 2.2, 0.0, 14.0, -14.0, 14.0, -14.0, 0.0)
+                hopX.play(now, 2.2, 0.0, 1.6, -1.6, 1.6, -1.6, 0.0)
+                tilt.play(now, 2.2, 0.0, 9.0, -9.0, 9.0, -9.0, 0.0)
+                swish(now, 4)
+            }
+            8 -> {                                   // помічає метелика, дивиться вгору й стрибає
+                float(now, "\uD83E\uDD8B", Color.WHITE)
+                alertUntil = now + 2600
+                lookY.play(now, 2.4, 0.0, -1.6, -1.6, -1.6, 0.0, 0.0)
+                pupY.play(now, 2.4, 0.0, -2.0, -2.0, -2.0, 0.0, 0.0)
+                sqY.play(now, 2.4, 1.0, 1.0, 0.86, 0.86, 1.1, 1.0)
+                hopY.play(now, 2.4, 0.0, 0.0, 0.0, 0.0, -7.0, 0.0)
+            }
+            9 -> {                                   // грається клубком
+                float(now, "\uD83E\uDDF6", Color.WHITE)
+                hopX.play(now, 1.8, 0.0, -1.8, 1.8, -1.8, 1.8, 0.0)
+                tilt.play(now, 1.8, 0.0, -8.0, 8.0, -8.0, 8.0, 0.0)
+                swish(now, 2)
+            }
+            10 -> {                                  // штовхає лапою щось збоку
+                tilt.play(now, 1.5, 0.0, 10.0, 10.0, 0.0)
+                hopX.play(now, 1.5, 0.0, 2.2, 2.2, 0.0, 0.0)
+                earL.play(now, 1.5, 0.0, -10.0, -10.0, 0.0)
+                sqX.play(now, 1.5, 1.0, 1.08, 1.08, 1.0, 1.0)
+            }
+            11 -> {                                  // куняє клубочком і прокидається
+                shutUntil = now + 3200
+                sink.play(now, 3.4, 0.0, 7.0, 7.0, 7.0, 0.0)
+                sqY.play(now, 3.4, 1.0, 0.88, 0.88, 0.88, 1.0)
+                tailTo(now, 0.8, 46.0, 37.0, 39.0, 33.0)
+                float(now, "z", Color.argb(200, 200, 200, 210))
+            }
         }
     }
 
@@ -349,11 +467,22 @@ class CatView(context: Context) : View(context) {
     // ===== МАЛЮНОК =====
     private fun eyes(now: Long) = when {
         now < pettedUntil -> 2
-        mood == Mood.SLEEP || now < blinkUntil || now < shutUntil -> 1
+        asleep || now < blinkUntil || now < shutUntil -> 1
         else -> 0
     }
 
+    /** Тонка світла обводка для котика, що гуляє по темних програмах */
+    var rim = false
+    private var lastAct = -1
+    private var prevAct = -1
+
+    private fun rimLine(c: Canvas, path: Path, width: Float) {
+        line.color = Color.WHITE; line.strokeWidth = width; line.alpha = 220
+        c.drawPath(path, line)
+    }
+
     private fun shape(c: Canvas, path: Path, color: Int?, stroke: Int? = null, thick: Float = 0f, alpha: Float = 1f) {
+        if (rim && alpha > 0.5f) { if (color != null) rimLine(c, path, 2.2f) else if (stroke != null) rimLine(c, path, thick + 2.2f) }
         if (color != null) { fill.color = color; fill.alpha = (Color.alpha(color) * alpha).toInt(); c.drawPath(path, fill) }
         if (stroke != null) {
             line.color = stroke; line.strokeWidth = thick
@@ -363,6 +492,7 @@ class CatView(context: Context) : View(context) {
 
     private fun oval(c: Canvas, x: Float, y: Float, w: Float, h: Float, color: Int, stroke: Int? = null, alpha: Float = 1f) {
         box.set(x, y, x + w, y + h)
+        if (rim && alpha > 0.5f) { line.color = Color.WHITE; line.strokeWidth = 2.2f; line.alpha = 220; c.drawOval(box, line) }
         fill.color = color; fill.alpha = (Color.alpha(color) * alpha).toInt()
         c.drawOval(box, fill)
         if (stroke != null) {
@@ -466,6 +596,7 @@ class CatView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        hooked?.let { w -> hookedOrig?.let { w.callback = it } }; hooked = null; hookedOrig = null
         pause()
         super.onDetachedFromWindow()
     }

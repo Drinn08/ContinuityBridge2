@@ -41,6 +41,10 @@ object PcMessageType {
     const val CLIPBOARD = "CLIPBOARD"
     const val LOCK = "LOCK"
     const val SET_SCALE = "SET_SCALE"
+    /** Планшет просить ПК перемкнути мишу й клавіатуру на себе. */
+    const val TABLET_INPUT = "TABLET_INPUT"
+    const val PHONE_STATE = "PHONE_STATE"
+    const val PEER_INFO = "PEER_INFO"
     const val NOTIFICATION = "NOTIFICATION"
     const val CALL = "CALL"
     const val CALL_ANSWER = "CALL_ANSWER"
@@ -68,6 +72,11 @@ object PcMessageType {
     const val SHARED_FOLDER = "SHARED_FOLDER"
 
     // Пошук у домашній мережі, окремі пакети UDP. text — хеш сертифіката комп'ютера
+    /** Звук планшета на комп'ютер: text = "pcm16;частота;канали", далі ChunkFrame з fileId = AUDIO_STREAM_ID. */
+    const val AUDIO_START = "AUDIO_START"
+    const val AUDIO_STOP = "AUDIO_STOP"
+    const val AUDIO_STREAM_ID = 0x41554449
+
     const val DISCOVER = "DISCOVER"
     const val FOUND = "FOUND"
 }

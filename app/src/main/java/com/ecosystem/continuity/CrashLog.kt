@@ -116,5 +116,13 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashLog.install(this)
+        // Лаунчер лише для планшета (найкоротша сторона від 600 dp): на телефоні його немає серед головних екранів
+        val tablet = resources.configuration.smallestScreenWidthDp >= 600
+        packageManager.setComponentEnabledSetting(
+            android.content.ComponentName(this, com.ecosystem.continuity.launcher.LauncherActivity::class.java),
+            if (tablet) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP
+        )
     }
 }

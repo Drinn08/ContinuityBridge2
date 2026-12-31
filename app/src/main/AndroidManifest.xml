@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Щоб комп'ютер бачив файли телефону. Вмикається користувачем у налаштуваннях -->
@@ -12,6 +14,11 @@
     <!-- Щоб бачити Tailscale і просити його ввімкнутися -->
     <queries>
         <package android:name="com.tailscale.ipn" />
+        <!-- Лаунчер бачить усі програми зі значком -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <!-- Оновлення застосунку -->
@@ -41,12 +48,15 @@
         tools:targetApi="tiramisu" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Після перезавантаження зв'язок з комп'ютером повертається сам -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Фонове читання буфера: дозволи видають одноразово через ADB -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -59,6 +69,33 @@
         android:label="Continuity Bridge"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+
+        <!-- Приймає закріплені ярлики (веб-сторінки з Chrome тощо), коли CatPix обрано головним екраном -->
+        <activity
+            android:name=".launcher.PinShortcutActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Власний головний екран планшета. Не за замовчуванням: його обирають у налаштуваннях -->
+        <activity
+            android:name=".launcher.LauncherActivity"
+            android:label="CatPix"
+            android:theme="@style/LauncherTheme"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".MainActivity"
@@ -158,6 +195,11 @@
         </service>
 
         <!-- Служба перехоплення сповіщень -->
+        <service
+            android:name=".pc.AudioToPcService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
         <service
             android:name=".services.EcosystemNotificationService"
             android:exported="true"

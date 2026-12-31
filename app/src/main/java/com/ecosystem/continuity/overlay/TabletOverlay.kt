@@ -68,6 +68,12 @@ class TabletOverlay private constructor(context: Context) {
             } else if (!want) shutdown()
         }
 
+        /** Шубка котика: зберігається й одразу змінюється на острівці планшета. */
+        fun coat(context: Context, name: String) {
+            prefs(context).edit().putString("pet", name).apply()
+            current?.setCoat(name)
+        }
+
         fun shutdown() {
             current?.stop()
             current = null
@@ -79,6 +85,8 @@ class TabletOverlay private constructor(context: Context) {
     private val app = context.applicationContext
     private val wm = app.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
+
+    fun setCoat(name: String) { handler.post { island.cat.become(name) } }
     private val scope = MainScope()
     private val island = IslandView(app)
     private val card get() = island.content
@@ -100,22 +108,32 @@ class TabletOverlay private constructor(context: Context) {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (i.action == Intent.ACTION_SCREEN_ON) touched()
+            // Підключили зарядку: котик іде лягати спати (сценка «спить»)
+            if (i.action == Intent.ACTION_POWER_CONNECTED && awake() && !IslandGate.launcherFront) roamer?.trigger(CatRoamer.NAP)
             refreshCat()
         }
     }
+
+    /** Котик зараз гуляє екраном, тож на острівці його немає */
+    private var away = false
+    private var roamer: CatRoamer? = null
+    private fun roamOk() = awake() && mode == Mode.IDLE && !IslandGate.launcherFront
 
     private fun awake(): Boolean = app.getSystemService(PowerManager::class.java).isInteractive && !IslandGate.dreaming
 
     private fun refreshCat() {
         island.visibility = if (IslandGate.dreaming) View.GONE else View.VISIBLE
-        if (awake() && mode == Mode.IDLE) island.cat.resume() else island.cat.pause()
+        if (IslandGate.launcherFront) island.cat.visibility = View.GONE
+        else if (mode == Mode.IDLE && !away) island.cat.visibility = View.VISIBLE
+        if (awake() && mode == Mode.IDLE && !IslandGate.launcherFront && !away) island.cat.resume() else island.cat.pause()
+        if (roamOk()) roamer?.schedule() else roamer?.cancel(hard = !awake() || IslandGate.launcherFront)
     }
 
     /** Хтось доторкнувся до острівця чи щось прийшло: котик прокидається й знову засинає за дві хвилини тиші */
     private fun touched() {
         if (island.cat.mood == CatView.Mood.SLEEP) island.cat.mood = CatView.Mood.CALM
         handler.removeCallbacks(fallAsleep)
-        handler.postDelayed(fallAsleep, 120_000)
+        handler.postDelayed(fallAsleep, 480_000)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -142,11 +160,18 @@ class TabletOverlay private constructor(context: Context) {
         app.registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_POWER_CONNECTED)
         })
+        roamer = CatRoamer(app, wm, handler, island.cat, ::roamOk) { gone ->
+            away = gone
+            if (gone) touched()
+            island.cat.alpha = if (gone) 0f else 1f
+            if (!gone) refreshCat()
+        }
         IslandGate.listener = { handler.post { refreshCat() } }
         jobs += scope.launch {
             NotificationBridge.callFlow.collect { call ->
-                if (call != null) show(Mode.CALL) else if (mode == Mode.CALL) show(Mode.IDLE)
+                if (call != null) { show(Mode.CALL); roamer?.trigger(CatRoamer.ALERT) } else if (mode == Mode.CALL) show(Mode.IDLE)
                 else render()
             }
         }
@@ -156,6 +181,7 @@ class TabletOverlay private constructor(context: Context) {
                 if (note != null && note.time >= startedAt && mode != Mode.CALL) {
                     shownNote = note
                     show(Mode.NOTE)
+                    if (awake() && !IslandGate.launcherFront) roamer?.trigger(CatRoamer.NOTIFY)
                     island.cat.perk()
                     touched()
                     handler.removeCallbacks(backToIdle)
@@ -173,6 +199,7 @@ class TabletOverlay private constructor(context: Context) {
         handler.removeCallbacks(backToIdle)
         handler.removeCallbacks(fallAsleep)
         IslandGate.listener = null
+        roamer?.cancel(); roamer = null
         jobs.forEach { it.cancel() }
         scope.cancel()
         island.cat.pause()
@@ -214,8 +241,8 @@ class TabletOverlay private constructor(context: Context) {
                 if (mode == Mode.IDLE) card.removeAllViews()
             }.start()
             island.cat.animate().cancel()
-            island.cat.visibility = View.VISIBLE
-            island.cat.animate().alpha(1f).setDuration(250).setStartDelay(150).start()
+            if (!IslandGate.launcherFront) island.cat.visibility = View.VISIBLE
+            if (!away) island.cat.animate().alpha(1f).setDuration(250).setStartDelay(150).start()
             grow(targetW, targetH)
             island.morph(pillW, pillH, top, 0.45f, first)
             first = false
@@ -263,7 +290,7 @@ class TabletOverlay private constructor(context: Context) {
         lp.width = targetW
         lp.height = targetH
         runCatching { wm.updateViewLayout(island, lp) }
-        if (mode == Mode.IDLE) island.cat.visibility = View.VISIBLE
+        if (mode == Mode.IDLE && !IslandGate.launcherFront) island.cat.visibility = View.VISIBLE
     }
 
     private fun renderNote() {

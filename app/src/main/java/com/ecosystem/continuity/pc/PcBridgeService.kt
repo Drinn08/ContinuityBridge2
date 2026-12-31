@@ -107,16 +107,20 @@ class PcBridgeService : Service() {
         registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback)
         PcBridge.attach(connection, ::appOpened)
+        PeerLink.start(this)
     }
 
     private fun sendBattery() {
-        battery?.let { (percent, charging) -> connection.sendBattery(percent, charging) }
+        battery?.let { (percent, charging) ->
+            connection.sendBattery(percent, charging)
+            PeerLink.sendBattery(percent, charging)
+        }
     }
 
     /** Кнопки сповіщення: відключити, а якщо Tailscale не ввімкнувся сам, то й відкрити його. */
     private fun actions(): List<Notification.Action> {
         val actions = mutableListOf<Notification.Action>()
-        val tailscale = if (PcBridge.problem.value == PcProblem.TAILSCALE_OFF) Tailscale.openIntent(this) else null
+        val tailscale: Intent? = null   // Tailscale не використовуємо: кнопку прибрано
         if (tailscale != null) {
             actions += action(
                 "Увімкнути Tailscale",
@@ -167,6 +171,7 @@ class PcBridgeService : Service() {
         }
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback)
         unregisterReceiver(batteryReceiver)
+        PeerLink.stop()
         unregisterReceiver(screenReceiver)
         calls.stop()
         TabletOverlay.shutdown()
