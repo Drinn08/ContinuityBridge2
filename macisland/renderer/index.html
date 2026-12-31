@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; connect-src 'self' https://geocoding-api.open-meteo.com https://api.open-meteo.com">
+<link rel="stylesheet" href="style.css"><title>Cat Island</title></head>
+<body>
+<canvas id="cat" width="520" height="84"></canvas>
+<div id="zzz"><span>z</span><span>z</span><span>Z</span></div>
+<div id="heart">♥</div>
+<div id="island" class="small">
+  <div id="bar">
+    <span id="clock">--:--</span>
+    <span id="hint"></span>
+    <nav id="tabs">
+      <button data-tab="music" title="Музика">♪</button>
+      <button data-tab="timer" title="Таймер">⏱</button>
+      <button data-tab="notes" title="Нотатки">✎</button>
+      <button data-tab="clip" title="Буфер обміну">⧉</button>
+      <button data-tab="weather" title="Погода">☀</button>
+      <button id="pet" title="Погладити кота">🐾</button>
+    </nav>
+  </div>
+  <div id="panel">
+    <section id="p-music">
+      <div id="track">Нічого не грає</div>
+      <div class="row"><button id="m-prev">⏮</button><button id="m-toggle" class="big">⏯</button><button id="m-next">⏭</button></div>
+      <small>Працює з Музикою та Spotify</small>
+    </section>
+    <section id="p-timer">
+      <div id="tleft">25:00</div>
+      <div class="row"><button data-min="5">5 хв</button><button data-min="15">15 хв</button><button data-min="25">25 хв</button><button id="t-stop">Стоп</button></div>
+    </section>
+    <section id="p-notes"><textarea id="note" placeholder="Нотатка для себе…" maxlength="2000"></textarea></section>
+    <section id="p-clip"><ul id="cliplist"><li class="empty">Скопіюй щось: тут з’явиться історія</li></ul></section>
+    <section id="p-weather">
+      <div id="wnow">…</div>
+      <div class="row"><input id="city" placeholder="Місто" maxlength="40"><button id="w-go">OK</button></div>
+    </section>
+  </div>
+</div>
+<script src="app.js"></script>
+</body></html>

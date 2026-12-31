@@ -1,0 +1,40 @@
+name: Build Cat Island (macOS)
+
+on:
+  push:
+    branches: [ "claude/project-thread-jihzhw" ]
+    paths: [ "macisland/**", ".github/workflows/macisland.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    defaults: { run: { working-directory: macisland } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: Pack universal (Intel + Apple Silicon)
+        run: npx electron-packager . "Cat Island" --platform=darwin --arch=universal --out=dist --overwrite --ignore='^/dist' --ignore='^/README' --app-bundle-id=com.catisland.app --no-prune
+      - name: Ad-hoc sign (без платного акаунта Apple)
+        run: |
+          codesign --force --deep -s - "dist/Cat Island-darwin-universal/Cat Island.app"
+          codesign --verify --deep "dist/Cat Island-darwin-universal/Cat Island.app"
+      - name: Zip
+        run: ditto -c -k --keepParent "dist/Cat Island-darwin-universal/Cat Island.app" CatIsland-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: CatIsland-mac, path: macisland/CatIsland-mac.zip }
+      - name: Pre-release (не latest, щоб не чіпати автооновлення Android)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        working-directory: .
+        run: |
+          tag=macisland-v1
+          if gh release view $tag >/dev/null 2>&1; then
+            gh release upload $tag macisland/CatIsland-mac.zip --clobber
+          else
+            gh release create $tag macisland/CatIsland-mac.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Cat Island для Mac" --notes "Острівець з котом для MacBook. Інструкція в macisland/README.md"
+          fi

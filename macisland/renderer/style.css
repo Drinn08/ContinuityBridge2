@@ -1,0 +1,42 @@
+* { box-sizing: border-box; margin: 0; user-select: none; -webkit-user-select: none; }
+html, body { width: 520px; height: 360px; overflow: hidden; background: transparent; font: 13px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; color: #f4f4f6; }
+#cat { z-index: 5; position: absolute; left: 0; top: 0; width: 520px; height: 84px; image-rendering: pixelated; pointer-events: none; }
+#zzz { z-index: 6; text-shadow: 0 0 3px #000, 0 0 6px #000; position: absolute; top: 6px; font-weight: 700; color: #cfe3ff; opacity: 0; pointer-events: none; }
+#zzz span { position: absolute; opacity: 0; animation: z 2.6s infinite; }
+#zzz span:nth-child(2) { animation-delay: .8s; font-size: 14px } #zzz span:nth-child(3) { animation-delay: 1.6s; font-size: 17px }
+#zzz.on { opacity: 1 }
+@keyframes z { 0% { transform: translate(0,16px); opacity: 0 } 30% { opacity: 1 } 100% { transform: translate(14px,-12px); opacity: 0 } }
+#heart { position: absolute; top: 20px; color: #ff6b8a; font-size: 18px; opacity: 0; pointer-events: none; }
+#heart.pop { animation: heart 1s ease-out; }
+@keyframes heart { 0% { opacity: 1; transform: translateY(0) scale(.6) } 100% { opacity: 0; transform: translateY(-22px) scale(1.2) } }
+
+#island { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); background: #000; border-radius: 22px; overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); transition: width .45s cubic-bezier(.2,1.2,.3,1), height .45s cubic-bezier(.2,1.2,.3,1), border-radius .3s; }
+#island.small { width: 170px; height: 36px; }
+#island.open { width: 440px; height: 214px; border-radius: 28px; }
+#island.open.nopanel { height: 56px; }
+#bar { height: 36px; display: flex; align-items: center; padding: 0 14px; gap: 10px; }
+#island.open #bar { height: 56px; padding: 0 16px; }
+#clock { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+#hint { flex: 1; color: #9a9aa5; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#island.small #tabs { display: none; } #island.small #hint { text-align: right; }
+#tabs { display: flex; gap: 8px; }
+button { all: unset; cursor: pointer; text-align: center; color: #f4f4f6; background: #26262b; border-radius: 999px; padding: 6px 12px; transition: background .15s, transform .15s; }
+button:hover { background: #3a3a42; } button:active { transform: scale(.92); }
+#tabs button { width: 34px; height: 34px; padding: 0; line-height: 34px; font-size: 16px; }
+#tabs button.on { background: #f4f4f6; color: #000; }
+#panel { height: 158px; padding: 4px 18px 14px; position: relative; }
+section { display: none; height: 100%; flex-direction: column; justify-content: center; gap: 10px; }
+section.on { display: flex; animation: fade .25s ease-out; }
+@keyframes fade { from { opacity: 0; transform: translateY(6px) } }
+.row { display: flex; gap: 8px; justify-content: center; align-items: center; }
+.big { font-size: 20px; padding: 8px 20px; background: #f4f4f6; color: #000; } .big:hover { background: #fff; }
+small { color: #8a8a93; text-align: center; }
+#track { text-align: center; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tleft { text-align: center; font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+textarea { flex: 1; resize: none; border: 0; outline: 0; border-radius: 14px; background: #17171a; color: #f4f4f6; padding: 10px; font: inherit; user-select: text; -webkit-user-select: text; }
+#cliplist { list-style: none; display: flex; flex-direction: column; gap: 5px; overflow: auto; max-height: 140px; }
+#cliplist li { background: #17171a; border-radius: 10px; padding: 6px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cliplist li:hover { background: #26262b; } #cliplist li.empty { color: #8a8a93; text-align: center; cursor: default; }
+#wnow { text-align: center; font-size: 22px; font-weight: 600; }
+input { border: 0; outline: 0; border-radius: 999px; background: #17171a; color: #f4f4f6; padding: 7px 14px; width: 170px; font: inherit; user-select: text; -webkit-user-select: text; }
