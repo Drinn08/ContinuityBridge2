@@ -1,6 +1,6 @@
 'use strict';
 // Кіт і острівець. Без API (у браузері для перевірки) усе працює, крім музики/буфера.
-const api = window.api || { mouse() {}, notify() {}, copy() {}, music: async () => ({ app: null }), clips: async () => [], onClips() {} };
+const host = window.api || { mouse() {}, notify() {}, copy() {}, music: async () => ({ app: null }), clips: async () => [], onClips() {} };
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -15,11 +15,11 @@ function setOpen(v) {
   if (v) poke();
 }
 island.addEventListener('mouseenter', () => {
-  hovering = true; api.mouse(true); clearTimeout(closeTimer); poke();
+  hovering = true; host.mouse(true); clearTimeout(closeTimer); poke();
   openTimer = setTimeout(() => { setOpen(true); wake(); }, 120);
 });
 island.addEventListener('mouseleave', () => {
-  hovering = false; api.mouse(false); clearTimeout(openTimer);
+  hovering = false; host.mouse(false); clearTimeout(openTimer);
   closeTimer = setTimeout(() => { if (!hovering && !document.activeElement.matches('textarea,input')) { tab = null; showTab(null); setOpen(false); } }, 700);
 });
 island.addEventListener('mousemove', poke);
@@ -30,7 +30,7 @@ function showTab(t) {
   $$('section').forEach(s => s.classList.toggle('on', s.id === 'p-' + t));
   island.classList.toggle('nopanel', island.classList.contains('open') && !t);
   if (t === 'music') refreshMusic(); if (t === 'weather') loadWeather();
-  if (t === 'clip') api.clips().then(renderClips);
+  if (t === 'clip') host.clips().then(renderClips);
 }
 $$('#tabs button[data-tab]').forEach(b => b.addEventListener('click', () => { poke(); wake(); showTab(tab === b.dataset.tab ? null : b.dataset.tab); }));
 
@@ -40,12 +40,12 @@ tick(); setInterval(tick, 1000);
 
 /* музика */
 async function refreshMusic() {
-  const r = await api.music('info');
+  const r = await host.music('info');
   $('#track').textContent = !r.app ? 'Нічого не грає' : (r.title || 'Тиша');
   if (r.app) hint.textContent = r.playing ? '♪ ' + (r.title || '') : '';
 }
 for (const [id, cmd] of [['#m-prev', 'prev'], ['#m-toggle', 'toggle'], ['#m-next', 'next']])
-  $(id).addEventListener('click', async () => { await api.music(cmd); setTimeout(refreshMusic, 400); });
+  $(id).addEventListener('click', async () => { await host.music(cmd); setTimeout(refreshMusic, 400); });
 setInterval(() => { if (tab === 'music') refreshMusic(); }, 4000);
 
 /* таймер */
@@ -57,7 +57,7 @@ setInterval(() => {
   if (!tEnd) return;
   const left = Math.max(0, Math.round((tEnd - Date.now()) / 1000));
   $('#tleft').textContent = fmt(left); hint.textContent = '⏱ ' + fmt(left);
-  if (left === 0) { tEnd = 0; hint.textContent = 'Час вийшов!'; api.notify('Таймер', 'Час вийшов!'); wake(); cat.alarm(); setTimeout(() => { hint.textContent = ''; }, 8000); }
+  if (left === 0) { tEnd = 0; hint.textContent = 'Час вийшов!'; host.notify('Таймер', 'Час вийшов!'); wake(); cat.alarm(); setTimeout(() => { hint.textContent = ''; }, 8000); }
 }, 500);
 
 /* нотатки (лише локально, у цьому вікні) */
@@ -69,9 +69,9 @@ function renderClips(list) {
   const ul = $('#cliplist'); ul.textContent = '';
   if (!list.length) { ul.innerHTML = '<li class="empty">Скопіюй щось: тут з’явиться історія</li>'; return; }
   for (const t of list) { const li = document.createElement('li'); li.textContent = t.replace(/\s+/g, ' ').slice(0, 80); li.title = 'Скопіювати знову';
-    li.addEventListener('click', () => { api.copy(t); li.textContent = 'Скопійовано ✓'; }); ul.appendChild(li); }
+    li.addEventListener('click', () => { host.copy(t); li.textContent = 'Скопійовано ✓'; }); ul.appendChild(li); }
 }
-api.onClips(l => { renderClips(l); cat.act('look'); });
+host.onClips(l => { renderClips(l); cat.act('look'); });
 
 /* погода (open-meteo, без ключа) */
 const wmo = c => c === 0 ? '☀️ ясно' : c < 3 ? '⛅ мінлива хмарність' : c < 50 ? '☁️ хмарно' : c < 70 ? '🌧 дощ' : c < 80 ? '❄️ сніг' : c < 95 ? '🌦 злива' : '⛈ гроза';
