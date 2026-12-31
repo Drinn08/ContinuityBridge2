@@ -53,3 +53,22 @@ jobs:
           else
             gh release create $tag macisland/CatIsland-mac.zip --prerelease --latest=false --target "$GITHUB_SHA" --title "Cat Island для Mac" --notes "Острівець з котом для MacBook. Інструкція в macisland/README.md"
           fi
+      - name: Перевірка команди з Термінала (curl з пререлізу, ditto у /Applications, open)
+        run: |
+          set -x
+          rm -rf /tmp/dl && mkdir /tmp/dl
+          curl -fL -o /tmp/dl/CatIsland-mac.zip "https://github.com/${GITHUB_REPOSITORY}/releases/download/macisland-v1/CatIsland-mac.zip"
+          unzip -l /tmp/dl/CatIsland-mac.zip | head -5
+          sudo rm -rf "/Applications/Cat Island.app"
+          sudo ditto -xk /tmp/dl/CatIsland-mac.zip /Applications
+          ls -ld "/Applications/Cat Island.app"
+          xattr -l "/Applications/Cat Island.app" || true
+          spctl -a -vv "/Applications/Cat Island.app" || true
+          sw_vers
+          rm -f ~/Library/Logs/CatIsland.log
+          open "/Applications/Cat Island.app"
+          sleep 10
+          pgrep -fl "Cat Island" | head -3
+          cat ~/Library/Logs/CatIsland.log
+          grep -q "Uncaught\|render-process-gone" ~/Library/Logs/CatIsland.log && exit 1 || true
+          pgrep -f "Cat Island.app/Contents/MacOS/Cat Island" > /dev/null
