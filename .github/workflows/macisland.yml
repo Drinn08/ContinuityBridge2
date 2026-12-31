@@ -26,6 +26,21 @@ jobs:
           codesign --verify --deep "dist/Cat Island-darwin-universal/Cat Island.app"
       - name: Zip
         run: ditto -c -k --keepParent "dist/Cat Island-darwin-universal/Cat Island.app" CatIsland-mac.zip
+      - name: Перевірка зібраного zip (розпакувати як на Mac і запустити)
+        run: |
+          rm -rf /tmp/chk && mkdir /tmp/chk && ditto -x -k CatIsland-mac.zip /tmp/chk
+          A="/tmp/chk/Cat Island.app"
+          echo "--- архітектури"; lipo -archs "$A/Contents/MacOS/Cat Island"
+          echo "--- мінімальна macOS"; /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$A/Contents/Info.plist" || true
+          echo "--- підпис"; codesign --verify --deep --strict --verbose=2 "$A"; codesign -dv "$A" 2>&1 | head -8
+          echo "--- симлінки у Frameworks"; ls -l "$A/Contents/Frameworks/Electron Framework.framework/" | head
+          echo "--- запуск"
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" "$A" || true
+          "$A/Contents/MacOS/Cat Island" > /tmp/chk/out.log 2>&1 &
+          PID=$!
+          sleep 12
+          if kill -0 $PID 2>/dev/null; then echo "ЖИВИЙ після 12 с"; kill $PID; else echo "ВПАВ"; cat /tmp/chk/out.log; wait $PID; echo "код $?"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -3; exit 1; fi
+          cat /tmp/chk/out.log | head -20
       - uses: actions/upload-artifact@v4
         with: { name: CatIsland-mac, path: macisland/CatIsland-mac.zip }
       - name: Pre-release (не latest, щоб не чіпати автооновлення Android)
