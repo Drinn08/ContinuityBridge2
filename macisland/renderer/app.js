@@ -175,4 +175,6 @@ function draw() {
 }
 requestAnimationFrame(frame);
 setTimeout(plan, 800);
+// Привітання при запуску: острівець сам розкривається на кілька секунд, щоб було видно, що програма живе
+setTimeout(() => { hint.textContent = 'Привіт! Я тут 🐈'; setOpen(true); setTimeout(() => { if (!hovering) setOpen(false); }, 3500); setTimeout(() => { if (hint.textContent.startsWith('Привіт')) hint.textContent = ''; }, 4200); }, 1200);
 window.__cat = cat; window.__poke = poke;   // для перевірки

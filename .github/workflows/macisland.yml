@@ -19,7 +19,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
       - name: Pack universal (Intel + Apple Silicon)
-        run: npx electron-packager . "Cat Island" --platform=darwin --arch=universal --out=dist --overwrite --ignore='^/dist' --ignore='^/README' --app-bundle-id=com.catisland.app
+        run: npx electron-packager . "Cat Island" --platform=darwin --arch=universal --out=dist --overwrite --ignore='^/dist' --ignore='^/README' --app-bundle-id=com.catisland.app --icon=icon.icns
       - name: Ad-hoc sign (без платного акаунта Apple)
         run: |
           codesign --force --deep -s - "dist/Cat Island-darwin-universal/Cat Island.app"
@@ -39,8 +39,8 @@ jobs:
           "$A/Contents/MacOS/Cat Island" > /tmp/chk/out.log 2>&1 &
           PID=$!
           sleep 12
-          if kill -0 $PID 2>/dev/null; then echo "ЖИВИЙ після 12 с"; kill $PID; else echo "ВПАВ"; cat /tmp/chk/out.log; wait $PID; echo "код $?"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -3; exit 1; fi
-          cat /tmp/chk/out.log | head -20
+          if kill -0 $PID 2>/dev/null; then echo "ЖИВИЙ після 12 с"; kill $PID; else echo "ВПАВ"; cat /tmp/chk/out.log; wait $PID; echo "код $?"; cat ~/Library/Logs/CatIsland.log || true; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -3; exit 1; fi
+          cat /tmp/chk/out.log | head -20; echo '--- журнал'; cat ~/Library/Logs/CatIsland.log || true
       - uses: actions/upload-artifact@v4
         with: { name: CatIsland-mac, path: macisland/CatIsland-mac.zip }
       - name: Pre-release (не latest, щоб не чіпати автооновлення Android)
